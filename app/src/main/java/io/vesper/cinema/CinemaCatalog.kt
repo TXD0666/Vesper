@@ -14,10 +14,10 @@ object CinemaCatalog {
  private const val base="https://storage.googleapis.com/gtv-videos-bucket/sample/"
  private const val attribution="Blender Foundation · открытый фильм"
  val openFilms=listOf(
- CinemaEntry("open-bbb","Большой Бак Банни","Big Buck Bunny","2008","Мультфильм","Открытый анимационный короткометражный фильм Blender Foundation.",source=attribution,page="https://peach.blender.org/",streams=listOf("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",base+"BigBuckBunny.mp4","https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4")),
- CinemaEntry("open-sintel","Синтел","Sintel","2010","Мультфильм","История девушки, отправившейся на поиски дракона.",source=attribution,page="https://durian.blender.org/",streams=listOf(base+"Sintel.mp4")),
- CinemaEntry("open-tears","Слёзы стали","Tears of Steel","2012","Фильм","Научно-фантастический короткометражный фильм.",source=attribution,page="https://mango.blender.org/",streams=listOf(base+"TearsOfSteel.mp4","https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov")),
- CinemaEntry("open-elephants","Мечты слонов","Elephants Dream","2006","Мультфильм","Первый открытый анимационный фильм Blender Foundation.",source=attribution,page="https://orange.blender.org/",streams=listOf(base+"ElephantsDream.mp4")))
+ CinemaEntry("open-bbb","Большой Бак Банни","Big Buck Bunny","2008","Мультфильм","Открытый анимационный короткометражный фильм Blender Foundation.",poster=base+"images/BigBuckBunny.jpg",source=attribution,page="https://peach.blender.org/",streams=listOf("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",base+"BigBuckBunny.mp4","https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4")),
+ CinemaEntry("open-sintel","Синтел","Sintel","2010","Мультфильм","История девушки, отправившейся на поиски дракона.",poster=base+"images/Sintel.jpg",source=attribution,page="https://durian.blender.org/",streams=listOf(base+"Sintel.mp4")),
+ CinemaEntry("open-tears","Слёзы стали","Tears of Steel","2012","Фильм","Научно-фантастический короткометражный фильм.",poster=base+"images/TearsOfSteel.jpg",source=attribution,page="https://mango.blender.org/",streams=listOf(base+"TearsOfSteel.mp4","https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov")),
+ CinemaEntry("open-elephants","Мечты слонов","Elephants Dream","2006","Мультфильм","Первый открытый анимационный фильм Blender Foundation.",poster=base+"images/ElephantsDream.jpg",source=attribution,page="https://orange.blender.org/",streams=listOf(base+"ElephantsDream.mp4")))
  fun token(c:Context)=c.getSharedPreferences("nocturne_settings",Context.MODE_PRIVATE).getString("tmdb","").orEmpty()
  fun setToken(c:Context,t:String){c.getSharedPreferences("nocturne_settings",Context.MODE_PRIVATE).edit().putString("tmdb",t.trim()).apply()}
  private fun enc(s:String)=URLEncoder.encode(s,"UTF-8")
@@ -75,8 +75,10 @@ object CinemaCatalog {
   val movie=listOf("фильм","film","movie","мультфильм","кинокартина").any{both.contains(it)}
   if((!series&&!movie)||listOf("персонаж","character","film series","серия фильмов","film festival","кинофестиваль","порнограф","pornographic").any{both.contains(it)})return@mapNotNull null
   val title=ru.ifBlank{en};if(title.isBlank())return@mapNotNull null
+  val file=o.optJSONObject("claims")?.optJSONArray("P18")?.optJSONObject(0)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")?.str("value").orEmpty()
+  val image=if(file.isNotBlank()&&!file.endsWith(".svg",true))"https://commons.wikimedia.org/wiki/Special:FilePath/"+enc(file).replace("+","%20")+"?width=500" else ""
   val year=o.optJSONObject("claims")?.optJSONArray("P577")?.optJSONObject(0)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")?.optJSONObject("value")?.str("time")?.removePrefix("+")?.take(4).orEmpty().takeIf{it.all(Char::isDigit)}.orEmpty()
-  CinemaEntry("wiki-"+id,title,en,year,if(series)"Сериал" else if(both.contains("мультфильм")||both.contains("animated film"))"Мультфильм" else "Фильм",desc.ifBlank{enDesc},source="Wikidata · CC0",page="https://www.wikidata.org/wiki/"+id)
+  CinemaEntry("wiki-"+id,title,en,year,if(series)"Сериал" else if(both.contains("мультфильм")||both.contains("animated film"))"Мультфильм" else "Фильм",desc.ifBlank{enDesc},poster=image,source="Wikidata · CC0 / Commons",page="https://www.wikidata.org/wiki/"+id)
  }
  }
  private fun apple(q:String):List<CinemaEntry>{
@@ -84,7 +86,7 @@ object CinemaCatalog {
  val a=JSONObject(json("https://itunes.apple.com/search?media=movie&entity=movie&limit=20&country=US&term="+enc(q))).getJSONArray("results")
  return (0 until minOf(a.length(),20)).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val title=o.str("trackName");if(title.isBlank())return@mapNotNull null;CinemaEntry("apple-"+o.optLong("trackId"),title,title,date(o.str("releaseDate")),"Фильм",o.str("longDescription"),source="Apple · каталог магазина США",page=o.str("trackViewUrl"))}
  }
- private fun userSources(c:Context):List<Pair<String,String>> = runCatching{val a=JSONArray(c.getSharedPreferences("vesper_sources",Context.MODE_PRIVATE).getString("list","[]")?:"[]");(0 until a.length()).mapNotNull{i->val o=a.getJSONObject(i);if(o.str("kind")=="catalog"&&valid(o.str("url")))o.str("name") to o.str("url") else null}.take(8)}.getOrDefault(emptyList())
+ private fun legacyUserSources(c:Context):List<Pair<String,String>> = runCatching{val a=JSONArray(c.getSharedPreferences("vesper_sources",Context.MODE_PRIVATE).getString("list","[]")?:"[]");(0 until a.length()).mapNotNull{i->val o=a.getJSONObject(i);if(o.str("kind")=="catalog"&&valid(o.str("url")))o.str("name") to o.str("url") else null}.take(8)}.getOrDefault(emptyList())
  private fun custom(s:Pair<String,String>):List<CinemaEntry>{
  val raw=json(s.second).trim();val a=if(raw.startsWith("["))JSONArray(raw)else JSONObject(raw).getJSONArray("videos")
  return (0 until minOf(a.length(),1000)).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val title=o.str("title");val url=o.str("url");if(title.isBlank()||!valid(url))return@mapNotNull null
@@ -106,7 +108,7 @@ object CinemaCatalog {
  if(token.isNotBlank())calls.add("TMDB" to {tmdb(q,token)})
  calls.add("TVmaze" to {tvmaze(q)})
  if(q.isNotBlank()){calls.add("Wikidata" to {wikidata(q)});if(token.isBlank()){val translated=RebornIndex.find(q).firstOrNull{RebornIndex.rank(it,q)>=86}?.original?:q;calls.add("Apple" to {apple(translated)})}}
- userSources(c).forEach{s->calls.add(s.first to {custom(s)})}
+ NexusStore.all(c).filter{it.kind=="catalog"||it.kind=="m3u"}.take(8).forEach{s->calls.add(s.name to {if(s.kind=="m3u")NexusStore.playlist(s.url,json(s.url),s.name) else custom(s.name to s.url)})}
  val results=calls.map{(name,call)->async(Dispatchers.IO){try{Triple(name,call(),false)}catch(e:CancellationException){throw e}catch(e:Exception){Triple(name,emptyList<CinemaEntry>(),true)}}}.awaitAll()
  val available=openFilms+results.flatMap{it.second}.filter{it.streams.isNotEmpty()}
  val fresh=results.flatMap{it.second}.filter{it.streams.isEmpty()||matches(it,q)}
@@ -120,9 +122,9 @@ object CinemaCatalog {
  val names=listOf(e.title,e.original).map(::norm).filter{it.isNotBlank()}.toSet()
  val i=merged.indexOfFirst{other->other.id==e.id||(e.year.isNotBlank()&&other.year==e.year&&((e.kind=="Сериал")== (other.kind=="Сериал"))&&listOf(other.title,other.original).map(::norm).any{it in names})}
  if(i<0)merged.add(e)else{
- val old=merged[i];val best=if(e.poster.isNotBlank()&&old.poster.isBlank())e else old
+ val old=merged[i];val best=if(e.id.startsWith("tmdb-")&&!old.id.startsWith("tmdb-")||e.poster.isNotBlank()&&old.poster.isBlank())e else old
  val other=if(best===old)e else old
- merged[i]=best.copy(title=if(best.title.any{it in 'А'..'я'})best.title else other.title.takeIf{t->t.any{it in 'А'..'я'}}?:best.title,streams=(old.streams+e.streams).distinct().take(5))
+ merged[i]=best.copy(title=if(best.title.any{it in 'А'..'я'})best.title else other.title.takeIf{t->t.any{it in 'А'..'я'}}?:best.title,poster=best.poster.ifBlank{other.poster},backdrop=best.backdrop.ifBlank{other.backdrop},overview=best.overview.ifBlank{other.overview},streams=(old.streams+e.streams).distinct().take(5))
  }}
  if(fresh.isNotEmpty())withContext(Dispatchers.IO){CatalogVault.save(c,q,token.isNotBlank(),merged.take(40))}
  SearchBatch(merged.take(90),results.filter{it.third}.map{it.first})
