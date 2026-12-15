@@ -30,6 +30,8 @@ class PlayerActivity:Activity(){
  private var playWhenReady=true
  private var prepared=false
  private val handler=Handler(Looper.getMainLooper())
+ private val timeout=Runnable { val p=player; if(p!=null&&p.playbackState==Player.STATE_BUFFERING){p.stop();showFailure("Источник не ответил вовремя (25 сек.)")} }
+ private fun showFailure(message:String){handler.removeCallbacks(timeout);val host=film?.url?.let{Uri.parse(it).host}.orEmpty();errorText.text=message+"\n"+host+"\n"+NetworkStatus.describe(this)+"\nНажми для повтора";errorText.isClickable=true;errorText.visibility=View.VISIBLE}
  private val tick=object:Runnable{override fun run(){save();if(player!=null)handler.postDelayed(this,5000)}}
  override fun onCreate(state:Bundle?){
  super.onCreate(state);library=Library(this);film=intent.getStringExtra("id")?.let(library::get);val f=film
@@ -49,14 +51,14 @@ class PlayerActivity:Activity(){
  override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)immersive()}
  override fun onStart(){super.onStart();openPlayer()}
  private fun openPlayer(){val f=film?:return;if(player!=null||!::surface.isInitialized)return;prepared=false
- val http=DefaultHttpDataSource.Factory().setUserAgent("VESPER/0.2").setConnectTimeoutMs(10000).setReadTimeoutMs(15000).setAllowCrossProtocolRedirects(false)
+ val http=DefaultHttpDataSource.Factory().setUserAgent("VESPER/0.2.1").setConnectTimeoutMs(8000).setReadTimeoutMs(10000).setAllowCrossProtocolRedirects(false)
  val factory=DefaultDataSource.Factory(this,http)
  val p=ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(factory)).build();player=p;surface.player=p;errorText.visibility=View.VISIBLE;errorText.text="Подключаем видео…";errorText.isClickable=false
- p.addListener(object:Player.Listener{override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_READY){prepared=true;errorText.visibility=View.GONE};if(state==Player.STATE_BUFFERING){errorText.text="Буферизация…";errorText.isClickable=false;errorText.visibility=View.VISIBLE};if(state==Player.STATE_ENDED){position=0;library.updateProgress(f.id,0,p.duration.coerceAtLeast(0))}}
- override fun onPlayerError(error:PlaybackException){errorText.text="Не удалось воспроизвести видео.\n"+error.errorCodeName+"\n"+NetworkStatus.describe(this@PlayerActivity)+"\nНажми для повтора";errorText.isClickable=true;errorText.visibility=View.VISIBLE}})
+ p.addListener(object:Player.Listener{override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_READY){handler.removeCallbacks(timeout);prepared=true;errorText.visibility=View.GONE};if(state==Player.STATE_BUFFERING){handler.removeCallbacks(timeout);handler.postDelayed(timeout,25000);errorText.text="Буферизация…\n"+(Uri.parse(f.url).host?:"Локальный файл");errorText.isClickable=false;errorText.visibility=View.VISIBLE};if(state==Player.STATE_ENDED){position=0;library.updateProgress(f.id,0,p.duration.coerceAtLeast(0))}}
+ override fun onPlayerError(error:PlaybackException){val cause=generateSequence<Throwable>(error){it.cause}.take(8).toList().last();showFailure(error.errorCodeName+"\n"+cause.javaClass.simpleName)}})
  p.setMediaItem(MediaItem.fromUri(Uri.parse(f.url)));p.seekTo(position);p.playWhenReady=playWhenReady;p.prepare();handler.postDelayed(tick,5000)}
  private fun retry(){val p=player?:return;errorText.text="Повторное подключение…";errorText.isClickable=false;p.prepare();p.playWhenReady=true}
  private fun save(){val p=player?:return;val f=film?:return;if(!prepared)return;position=if(p.playbackState==Player.STATE_ENDED)0 else p.currentPosition.coerceAtLeast(0);library.updateProgress(f.id,position,if(p.duration==C.TIME_UNSET)0 else p.duration.coerceAtLeast(0))}
  override fun onSaveInstanceState(out:Bundle){save();out.putLong("pos",position);out.putBoolean("play",player?.playWhenReady?:playWhenReady);super.onSaveInstanceState(out)}
- override fun onStop(){handler.removeCallbacks(tick);save();player?.let{playWhenReady=it.playWhenReady;surface.player=null;it.release()};player=null;super.onStop()}
+ override fun onStop(){handler.removeCallbacks(timeout);handler.removeCallbacks(tick);save();player?.let{playWhenReady=it.playWhenReady;surface.player=null;it.release()};player=null;super.onStop()}
 }

@@ -52,7 +52,7 @@ class SourcesActivity:Activity(){
  private var items=emptyList<CatalogVideo>()
  private var generation=0
  private val sampleBase="https://storage.googleapis.com/gtv-videos-bucket/sample/"
- private val samples=listOf(CatalogVideo("Big Buck Bunny",sampleBase+"BigBuckBunny.mp4","Blender Foundation · открытый фильм"),CatalogVideo("Elephants Dream",sampleBase+"ElephantsDream.mp4","Blender Foundation · открытый фильм"),CatalogVideo("Sintel",sampleBase+"Sintel.mp4","Blender Foundation · открытый фильм"),CatalogVideo("Tears of Steel",sampleBase+"TearsOfSteel.mp4","Blender Foundation · открытый фильм"))
+ private val samples=listOf(CatalogVideo("Big Buck Bunny · HLS","https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8","Blender Foundation · Mux · адаптивный поток"),CatalogVideo("Big Buck Bunny",sampleBase+"BigBuckBunny.mp4","Blender Foundation · открытый фильм"),CatalogVideo("Elephants Dream",sampleBase+"ElephantsDream.mp4","Blender Foundation · открытый фильм"),CatalogVideo("Sintel",sampleBase+"Sintel.mp4","Blender Foundation · открытый фильм"),CatalogVideo("Tears of Steel",sampleBase+"TearsOfSteel.mp4","Blender Foundation · открытый фильм"))
  override fun onCreate(state:Bundle?){super.onCreate(state);items=samples;render()}
  override fun onResume(){super.onResume();if(::status.isInitialized)status.text=NetworkStatus.describe(this)}
  override fun onDestroy(){generation++;executor.shutdownNow();super.onDestroy()}
@@ -71,7 +71,8 @@ class SourcesActivity:Activity(){
  val scroll=ScrollView(this);body=col().apply{setPadding(dp(20),dp(8),dp(20),dp(28))};scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
  body.addView(label("Источники",28f,ink,true));gap(body,8)
  status=label(NetworkStatus.describe(this),13f,accent);body.addView(status);gap(body,12)
- button(body,"Проверить интернет"){probe(sampleBase+"BigBuckBunny.mp4",true)}
+ button(body,"Проверить Google Video (MP4)"){probe(sampleBase+"BigBuckBunny.mp4",true)}
+ button(body,"Проверить Mux (HLS)"){probe("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",true)}
  button(body,"＋ Подключить источник",true){addSource()}
  heading("Подключённые")
  button(body,"Открытые фильмы · встроенный список"){generation++;items=samples;refreshResults();status.text="Открытые фильмы · выбери видео для воспроизведения"}
