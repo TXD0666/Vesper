@@ -109,7 +109,9 @@ object CinemaCatalog {
  userSources(c).forEach{s->calls.add(s.first to {custom(s)})}
  val results=calls.map{(name,call)->async(Dispatchers.IO){try{Triple(name,call(),false)}catch(e:CancellationException){throw e}catch(e:Exception){Triple(name,emptyList<CinemaEntry>(),true)}}}.awaitAll()
  val available=openFilms+results.flatMap{it.second}.filter{it.streams.isNotEmpty()}
- val remote=results.flatMap{it.second}.filter{it.streams.isEmpty()||matches(it,q)}
+ val fresh=results.flatMap{it.second}.filter{it.streams.isEmpty()||matches(it,q)}
+ val cached=if(results.any{it.third}||fresh.isEmpty())CatalogVault.read(c,q,token.isNotBlank()) else emptyList()
+ val remote=fresh+cached
  val local=RebornIndex.find(q)
  val combined=(remote+local+openFilms.filter{matches(it,q)}).map{connect(it,available)}
  val ordered=if(q.isBlank())combined else combined.sortedWith(compareByDescending<CinemaEntry>{RebornIndex.rank(it,q)}.thenByDescending{it.poster.isNotBlank()})
@@ -122,6 +124,7 @@ object CinemaCatalog {
  val other=if(best===old)e else old
  merged[i]=best.copy(title=if(best.title.any{it in 'А'..'я'})best.title else other.title.takeIf{t->t.any{it in 'А'..'я'}}?:best.title,streams=(old.streams+e.streams).distinct().take(5))
  }}
+ if(fresh.isNotEmpty())withContext(Dispatchers.IO){CatalogVault.save(c,q,token.isNotBlank(),merged.take(40))}
  SearchBatch(merged.take(90),results.filter{it.third}.map{it.first})
  }
  suspend fun orderedStreams(entry:CinemaEntry):List<String> = supervisorScope{
