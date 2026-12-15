@@ -14,6 +14,9 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 @androidx.media3.common.util.UnstableApi
@@ -37,7 +40,7 @@ class PlayerActivity:Activity(){
  val root=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
  surface=PlayerView(this).apply{setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);controllerShowTimeoutMs=3500;useController=true;setShowSubtitleButton(true)}
  root.addView(surface,FrameLayout.LayoutParams(-1,-1))
- errorText=TextView(this).apply{textSize=16f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(32,32,32,32);setBackgroundColor(0xE0101116.toInt());visibility=View.GONE;setOnClickListener{finish()}}
+ errorText=TextView(this).apply{textSize=16f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(32,32,32,32);setBackgroundColor(0xE0101116.toInt());visibility=View.GONE;setOnClickListener{retry()}}
  root.addView(errorText,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
  val back=TextView(this).apply{text="‹ VESPER";textSize=16f;setTextColor(Color.WHITE);setBackgroundColor(0xA0101116.toInt());setPadding(24,18,24,18);setOnClickListener{finish()}}
  root.addView(back,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.START));setContentView(root)
@@ -46,10 +49,13 @@ class PlayerActivity:Activity(){
  override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)immersive()}
  override fun onStart(){super.onStart();openPlayer()}
  private fun openPlayer(){val f=film?:return;if(player!=null||!::surface.isInitialized)return;prepared=false
- val p=ExoPlayer.Builder(this).build();player=p;surface.player=p;errorText.visibility=View.GONE
- p.addListener(object:Player.Listener{override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_READY)prepared=true;if(state==Player.STATE_ENDED){position=0;library.updateProgress(f.id,0,p.duration.coerceAtLeast(0))}}
- override fun onPlayerError(error:PlaybackException){errorText.text="Не удалось воспроизвести видео. "+error.errorCodeName;errorText.visibility=View.VISIBLE}})
+ val http=DefaultHttpDataSource.Factory().setUserAgent("VESPER/0.2").setConnectTimeoutMs(10000).setReadTimeoutMs(15000).setAllowCrossProtocolRedirects(false)
+ val factory=DefaultDataSource.Factory(this,http)
+ val p=ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(factory)).build();player=p;surface.player=p;errorText.visibility=View.VISIBLE;errorText.text="Подключаем видео…";errorText.isClickable=false
+ p.addListener(object:Player.Listener{override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_READY){prepared=true;errorText.visibility=View.GONE};if(state==Player.STATE_BUFFERING){errorText.text="Буферизация…";errorText.isClickable=false;errorText.visibility=View.VISIBLE};if(state==Player.STATE_ENDED){position=0;library.updateProgress(f.id,0,p.duration.coerceAtLeast(0))}}
+ override fun onPlayerError(error:PlaybackException){errorText.text="Не удалось воспроизвести видео.\n"+error.errorCodeName+"\n"+NetworkStatus.describe(this@PlayerActivity)+"\nНажми для повтора";errorText.isClickable=true;errorText.visibility=View.VISIBLE}})
  p.setMediaItem(MediaItem.fromUri(Uri.parse(f.url)));p.seekTo(position);p.playWhenReady=playWhenReady;p.prepare();handler.postDelayed(tick,5000)}
+ private fun retry(){val p=player?:return;errorText.text="Повторное подключение…";errorText.isClickable=false;p.prepare();p.playWhenReady=true}
  private fun save(){val p=player?:return;val f=film?:return;if(!prepared)return;position=if(p.playbackState==Player.STATE_ENDED)0 else p.currentPosition.coerceAtLeast(0);library.updateProgress(f.id,position,if(p.duration==C.TIME_UNSET)0 else p.duration.coerceAtLeast(0))}
  override fun onSaveInstanceState(out:Bundle){save();out.putLong("pos",position);out.putBoolean("play",player?.playWhenReady?:playWhenReady);super.onSaveInstanceState(out)}
  override fun onStop(){handler.removeCallbacks(tick);save();player?.let{playWhenReady=it.playWhenReady;surface.player=null;it.release()};player=null;super.onStop()}
