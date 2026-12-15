@@ -1,0 +1,7 @@
+.gradle/
+.idea/
+**/build/
+local.properties
+obsidian-engine/target/
+app/src/main/jniLibs/
+*.iml
