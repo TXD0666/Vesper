@@ -173,8 +173,9 @@ class NocturneActivity:ComponentActivity(){
 @Composable private fun Section(t:String,modifier:Modifier=Modifier){Text(t,modifier=modifier.padding(bottom=6.dp),fontSize=22.sp,fontWeight=FontWeight.SemiBold,color=Ink)}
 @Composable private fun Waves(modifier:Modifier=Modifier){
  if(!LocalOptics.current.effects)return
+ val waveColor=MaterialTheme.colorScheme.primary
  val transition=rememberInfiniteTransition(label="waves");val phase by transition.animateFloat(initialValue=0f,targetValue=6.283f,animationSpec=infiniteRepeatable(tween(11000,easing=LinearEasing)),label="phase")
- Canvas(modifier){for(i in 0..21){val y=size.height*(.16f+i*.024f);val s=kotlin.math.sin(phase+i*.11f)*size.height*.08f;val path=Path().apply{moveTo(-size.width*.1f,y);cubicTo(size.width*.22f,y-size.height*.48f+s,size.width*.54f,y+size.height*.65f-s,size.width*1.1f,y-size.height*.14f)};drawPath(path,MaterialTheme.colorScheme.primary.copy(alpha=.025f+i*.004f),style=Stroke(.8f))}}
+ Canvas(modifier){for(i in 0..21){val y=size.height*(.16f+i*.024f);val s=kotlin.math.sin(phase+i*.11f)*size.height*.08f;val path=Path().apply{moveTo(-size.width*.1f,y);cubicTo(size.width*.22f,y-size.height*.48f+s,size.width*.54f,y+size.height*.65f-s,size.width*1.1f,y-size.height*.14f)};drawPath(path,waveColor.copy(alpha=.025f+i*.004f),style=Stroke(.8f))}}
 }
 @Composable private fun Art(e:CinemaEntry,modifier:Modifier=Modifier,wide:Boolean=false){
  val accent=MaterialTheme.colorScheme.primary
