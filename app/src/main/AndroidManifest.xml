@@ -4,7 +4,8 @@
     <application android:allowBackup="false" android:label="VESPER" android:icon="@drawable/ic_vesper" android:theme="@style/AppTheme" android:usesCleartextTraffic="false" android:supportsRtl="true">
         <activity android:name=".SourcesActivity" android:exported="false" />
         <activity android:name=".PlayerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden" />
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="false"/>
+        <activity android:name=".NocturneActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
     </application>

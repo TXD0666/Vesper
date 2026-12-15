@@ -1,14 +1,6 @@
-# VESPER 0.2.1 — Eclipse
-Android personal cinema · OBSIDIAN Engine Rust/JNI.
-Local files, direct HTTPS media, built-in open-film sample list, user-managed HTTPS JSON catalogs and website bookmarks (external browser). No required account or own server. Network diagnosis and playback retry.
-## Catalog format
-A UTF-8 HTTPS JSON endpoint returning an array or {"videos":[...]}.
-Example:
-```json
-[{"title":"Big Buck Bunny","url":"https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4","note":"Blender Foundation"}]
-```
-Only use sources you have permission to access. No generic website extraction. Catalogs and URLs are stored on device. External services can see requests.
+# VESPER 0.3.0 — NOCTURNE
+Compose mobile redesign · OBSIDIAN Rust/JNI · Android Media3.
+Search: open Blender films (CC BY), Apple US store metadata, TVmaze (CC BY-SA), optional TMDB API Read Access Token and configured HTTPS JSON catalogs. Search results distinguish metadata and actual playback. Apple and TVmaze entries link to their sites; they do not supply full video. TMDB attribution in settings. Open films have creator attribution and project link. Network availability is not guaranteed. Automatic source ranking checks HTTPS responses, then tries alternatives on pre-ready playback failures. No DRM circumvention or arbitrary site extraction.
+Custom JSON entries: title, url, note; optional original, year, kind, poster, alternatives (array of same-title HTTPS streams). Matching metadata requires exact normalized title and year. Only add authorized sources.
 ## Build
-GitHub Actions → Build VESPER APK → Artifacts → VESPER-APK. Debug build, signing key may differ between runs; uninstalling the prior build removes its local data.
-
-Playback diagnostic update: Mux HLS alternate demo, independent Google/Mux probes, 25-second buffering watchdog and retry. Device testing pending.
+GitHub Actions → Build VESPER APK → Artifacts → VESPER-APK. Debug build, signing key may differ; uninstalling the old build deletes local data. Full permanent signing, episodes, custom player overlay, TV UI and hardware tests are not included yet.
