@@ -23,6 +23,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,10 +54,12 @@ class NocturneActivity:ComponentActivity(){
  private var refresh by mutableIntStateOf(0)
  override fun onResume(){super.onResume();refresh++}
  override fun onCreate(state:Bundle?){super.onCreate(state);window.statusBarColor=0xff050608.toInt();window.navigationBarColor=0xff050608.toInt();setContent{
- MaterialTheme(colorScheme=darkColorScheme(primary=Ice,onPrimary=Night,background=Night,surface=Panel,onSurface=Ink,secondary=Violet,onBackground=Ink,outline=Line)){Cinema(refresh)}
+ var optics by remember{mutableStateOf(OpticsConfig.read(this@NocturneActivity))}
+ CompositionLocalProvider(LocalOptics provides optics){MaterialTheme(colorScheme=darkColorScheme(primary=optics.accent,onPrimary=Night,background=optics.background,surface=Panel,onSurface=Ink,secondary=Violet,onBackground=Ink,outline=Line),typography=Typography(bodyLarge=TextStyle(fontSize=16.sp,fontWeight=FontWeight.Normal,lineHeight=24.sp),bodyMedium=TextStyle(fontSize=14.sp,fontWeight=FontWeight.Normal,lineHeight=20.sp),labelLarge=TextStyle(fontSize=14.sp,fontWeight=FontWeight.SemiBold))){Cinema(refresh){next->optics=next;OpticsConfig.save(this@NocturneActivity,next)}}}
  }}
 }
-@Composable private fun Cinema(refresh:Int){
+@Composable private fun Cinema(refresh:Int,onOptics:(OpticsConfig)->Unit){
+ val optics=LocalOptics.current
  val context=LocalContext.current
  val library=remember{Library(context)}
  val scope=rememberCoroutineScope()
@@ -65,7 +70,7 @@ class NocturneActivity:ComponentActivity(){
  var filter by remember{mutableStateOf("Все")}
  var onlyPlayable by remember{mutableStateOf(false)}
  var batch by remember{mutableStateOf(SearchBatch(emptyList()))}
- var homeBatch by remember{mutableStateOf(SearchBatch(CinemaCatalog.openFilms))}
+ var homeBatch by remember{mutableStateOf(SearchBatch(RebornIndex.featured))}
  var loading by remember{mutableStateOf(false)}
  var resolving by remember{mutableStateOf(false)}
  var token by remember{mutableStateOf(CinemaCatalog.token(context))}
@@ -84,31 +89,31 @@ class NocturneActivity:ComponentActivity(){
  try{val links=CinemaCatalog.orderedStreams(e);val url=links.firstOrNull()?:return@launch;val f=library.all().firstOrNull{it.url in links}?.copy(url=url)?:Film(title=e.title,url=url,note=e.source);library.upsert(f);localRefresh++;openPlayer(f,links.filter{it!=url})}finally{resolving=false}
  }}
  LaunchedEffect(refresh,token){homeBatch=CinemaCatalog.search(context,"")}
- LaunchedEffect(query,token,refresh){if(query.trim().length<2){batch=SearchBatch(emptyList());loading=false}else{loading=true;batch=SearchBatch(emptyList());delay(450);try{batch=CinemaCatalog.search(context,query.trim())}finally{loading=false}}}
+ LaunchedEffect(query,token,refresh){if(query.trim().length<2){batch=SearchBatch(emptyList());loading=false}else{loading=true;batch=SearchBatch(RebornIndex.find(query.trim()));delay(450);try{batch=CinemaCatalog.search(context,query.trim())}finally{loading=false}}}
  BackHandler(selected!=null||selectedFilm!=null||tab!=0){if(selected!=null||selectedFilm!=null){selected=null;selectedFilm=null}else tab=0}
  val titles=listOf("Главная","Поиск","Медиатека","Источники","Настройки")
  val icons=listOf(Icons.Default.Home,Icons.Default.Search,Icons.Default.Favorite,Icons.Default.List,Icons.Default.Settings)
- Scaffold(containerColor=Night,topBar={
+ Scaffold(containerColor=optics.background,topBar={
  Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
- if(selected!=null||selectedFilm!=null)IconButton(onClick={selected=null;selectedFilm=null}){Icon(Icons.Default.ArrowBack,"Назад",tint=Ice)}
- else Text("▽",fontSize=30.sp,color=Ice,modifier=Modifier.padding(end=10.dp))
- Column(Modifier.weight(1f)){Text("V E S P E R",fontWeight=FontWeight.SemiBold,fontSize=18.sp,letterSpacing=2.sp);Text("N O C T U R N E",fontSize=10.sp,color=Muted,letterSpacing=2.sp)}
- IconButton(onClick={addDialog=true}){Icon(Icons.Default.Add,"Добавить",tint=Ice)}
+ if(selected!=null||selectedFilm!=null)IconButton(onClick={selected=null;selectedFilm=null}){Icon(Icons.Default.ArrowBack,"Назад",tint=MaterialTheme.colorScheme.primary)}
+ else Text("▽",fontSize=30.sp,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(end=10.dp))
+ Column(Modifier.weight(1f)){Text("V E S P E R",fontWeight=FontWeight.SemiBold,fontSize=18.sp,letterSpacing=2.sp);Text("E C L I P S E   R E B O R N",fontSize=10.sp,color=Ink.copy(alpha=.72f),letterSpacing=2.sp)}
+ IconButton(onClick={addDialog=true}){Icon(Icons.Default.Add,"Добавить",tint=MaterialTheme.colorScheme.primary)}
  }
  },bottomBar={
- NavigationBar(containerColor=Panel,tonalElevation=0.dp){titles.forEachIndexed{i,t->NavigationBarItem(selected=tab==i,onClick={tab=i;selected=null;selectedFilm=null},icon={Icon(icons[i],t)},label={Text(t,fontSize=10.sp,maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Ice,selectedTextColor=Ice,indicatorColor=Raised,unselectedIconColor=Muted,unselectedTextColor=Muted))}}
+ NavigationBar(containerColor=Panel.copy(alpha=.94f),tonalElevation=0.dp,modifier=Modifier.padding(horizontal=7.dp,vertical=5.dp).clip(RoundedCornerShape(22.dp)).border(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.14f),RoundedCornerShape(22.dp))){titles.forEachIndexed{i,t->NavigationBarItem(selected=tab==i,onClick={tab=i;selected=null;selectedFilm=null},icon={Icon(icons[i],t)},label={Text(t,fontSize=10.sp,maxLines=1)},colors=NavigationBarItemDefaults.colors(selectedIconColor=MaterialTheme.colorScheme.primary,selectedTextColor=MaterialTheme.colorScheme.primary,indicatorColor=Raised,unselectedIconColor=Muted,unselectedTextColor=Muted))}}
  }){pad->
  val detail=selected;val film=selectedFilm
  when{
  detail!=null->LazyColumn(Modifier.padding(pad).fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
  item{Hero(detail,onClick=null)}
- item{Text(detail.title,fontSize=31.sp,fontWeight=FontWeight.Bold);Text(listOf(detail.original,detail.year,detail.kind,detail.rating.takeIf{it.isNotBlank()}?.let{"★ "+it}.orEmpty()).filter{it.isNotBlank()}.distinct().joinToString(" · "),color=Muted,fontSize=13.sp)}
+ item{Text(detail.title,fontSize=31.sp,fontWeight=FontWeight.Bold);Text(listOf(detail.original,detail.year,detail.kind,detail.rating.takeIf{it.isNotBlank()}?.let{"★ "+it}.orEmpty()).filter{it.isNotBlank()}.distinct().joinToString(" · "),color=Ink.copy(alpha=.72f),fontSize=13.sp)}
  item{if(detail.streams.isNotEmpty())Button(onClick={play(detail)},enabled=!resolving,modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(15.dp)){if(resolving){CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp))}else Icon(Icons.Default.PlayArrow,null);Text(if(resolving)"Проверяем источники…" else "Смотреть автоматически")}
- else Text("Встроенный поток не найден",color=Muted,modifier=Modifier.padding(vertical=8.dp))}
+ else Text("Встроенный поток не найден",color=Ink.copy(alpha=.72f),modifier=Modifier.padding(vertical=8.dp))}
  item{if(detail.page.isNotBlank())OutlinedButton(onClick={goSite(detail.page)},modifier=Modifier.fillMaxWidth()){Text("Открыть официальный каталог")}}
- item{Section("О фильме");Text(detail.overview.ifBlank{"Описание отсутствует"},color=Muted,lineHeight=22.sp)}
- item{Section("Источники");Text(detail.source,color=Ice,fontSize=13.sp);Text(if(detail.streams.isEmpty())"Только метаданные. Для просмотра нужен доступный видеосервис или личный каталог." else "Доступно вариантов: "+detail.streams.size+". При запуске проверим соединение.",color=Muted,fontSize=13.sp)}
- items(detail.streams){url->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{if(!resolving)play(detail.copy(streams=listOf(url)))}){Column(Modifier.padding(15.dp)){Text(Uri.parse(url).host?:"HTTPS");Text("Выбрать вручную",fontSize=12.sp,color=Muted)}}}
+ item{Section("О фильме");Text(detail.overview.ifBlank{"Описание отсутствует"},color=Ink.copy(alpha=.72f),lineHeight=22.sp)}
+ item{Section("Источники");Text(detail.source,color=MaterialTheme.colorScheme.primary,fontSize=13.sp);Text(if(detail.streams.isEmpty())"Только метаданные. Для просмотра нужен доступный видеосервис или личный каталог." else "Доступно вариантов: "+detail.streams.size+". При запуске проверим соединение.",color=Ink.copy(alpha=.72f),fontSize=13.sp)}
+ items(detail.streams){url->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable{if(!resolving)play(detail.copy(streams=listOf(url)))}){Column(Modifier.padding(15.dp)){Text(Uri.parse(url).host?:"HTTPS");Text("Выбрать вручную",fontSize=12.sp,color=Ink.copy(alpha=.72f))}}}
  }
  film!=null->LazyColumn(Modifier.padding(pad).fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
  item{Hero(CinemaEntry(film.id,film.title,overview=film.note),null);Section(film.title)}
@@ -117,44 +122,46 @@ class NocturneActivity:ComponentActivity(){
  item{TextButton(onClick={library.remove(film.id);selectedFilm=null;localRefresh++}){Text("Удалить из медиатеки")}}
  }
  tab==0->LazyColumn(Modifier.padding(pad).fillMaxSize(),contentPadding=PaddingValues(bottom=20.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
- val featured=homeBatch.entries.firstOrNull{it.backdrop.isNotBlank()}?:CinemaCatalog.openFilms.first()
+ val featured=homeBatch.entries.firstOrNull{it.backdrop.isNotBlank()}?:homeBatch.entries.firstOrNull{it.poster.isNotBlank()}?:RebornIndex.featured.first()
  item{Box(Modifier.padding(horizontal=16.dp)){Hero(featured){selected=featured}}}
- item{Row(Modifier.padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Личный кинотеатр",fontSize=13.sp,color=Ice);Text(NetworkStatus.describe(context),fontSize=11.sp,color=Muted)};TextButton(onClick={tab=1}){Text("Найти фильм")}}}
+ item{Row(Modifier.padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Личный кинотеатр",fontSize=13.sp,color=MaterialTheme.colorScheme.primary);Text(NetworkStatus.describe(context),fontSize=11.sp,color=Ink.copy(alpha=.72f))};TextButton(onClick={tab=1}){Text("Найти фильм")}}}
  if(films.any{it.lastPlayed>0})item{Section("Продолжить просмотр",Modifier.padding(horizontal=20.dp));LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(films.filter{it.lastPlayed>0}.sortedByDescending{it.lastPlayed}){f->FilmTile(f){selectedFilm=f}}}}
- item{Section("Открытое кино",Modifier.padding(horizontal=20.dp));LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){items(CinemaCatalog.openFilms){e->PosterTile(e){selected=e}}}}
- val more=homeBatch.entries.filter{!it.id.startsWith("open-")}
- if(more.isNotEmpty())item{Section("Каталог",Modifier.padding(horizontal=20.dp));LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){items(more.take(30)){e->PosterTile(e){selected=e}}}}
- item{Column(Modifier.padding(horizontal=20.dp)){Text("OBSIDIAN ENGINE",fontSize=11.sp,letterSpacing=3.sp,color=Ice);Text(if(token.isBlank())"Расширенный каталог TMDB подключается в настройках." else "TMDB · каталог активирован",color=Muted,fontSize=12.sp);if(homeBatch.failures.isNotEmpty())Text("Недоступны: "+homeBatch.failures.joinToString(),fontSize=12.sp,color=Muted)}}
+ item{Section("Кино на вечер",Modifier.padding(horizontal=20.dp));LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){items(homeBatch.entries.filter{it.kind!="Сериал"&&!it.id.startsWith("open-")}.take(24),key={it.id}){e->PosterTile(e){selected=e}}}}
+ val more=homeBatch.entries.filter{it.kind=="Сериал"}
+ if(more.isNotEmpty())item{Section("Сериалы",Modifier.padding(horizontal=20.dp));LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){items(more.take(30)){e->PosterTile(e){selected=e}}}}
+ item{Column(Modifier.padding(horizontal=20.dp)){Text("OBSIDIAN ENGINE",fontSize=11.sp,letterSpacing=3.sp,color=MaterialTheme.colorScheme.primary);Text(if(token.isBlank())"Локальный индекс и TVmaze активны. Подключи TMDB для полного каталога и постеров фильмов." else "TMDB · каталог активирован",color=Ink.copy(alpha=.72f),fontSize=12.sp);if(homeBatch.failures.isNotEmpty())Text("Недоступны: "+homeBatch.failures.joinToString(),fontSize=12.sp,color=Ink.copy(alpha=.72f))}}
  }
  tab==1->LazyColumn(Modifier.padding(pad).fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
  item{Section("Найди своё кино");OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(18.dp),leadingIcon={Icon(Icons.Default.Search,null)},placeholder={Text("Название фильма или сериала")})}
  item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("Все","Фильм","Сериал","Мультфильм").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(if(v=="Все")v else v,fontSize=10.sp)})}}}
- item{Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=onlyPlayable,onCheckedChange={onlyPlayable=it});Spacer(Modifier.width(10.dp));Text("Только встроенный просмотр",fontSize=13.sp,color=Muted)}}
- if(loading)item{Row(verticalAlignment=Alignment.CenterVertically){CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp));Text("OBSIDIAN · поиск источников",color=Muted)}}
+ item{Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=onlyPlayable,onCheckedChange={onlyPlayable=it});Spacer(Modifier.width(10.dp));Text("Только с видеоссылками",fontSize=13.sp,color=Ink.copy(alpha=.72f))}}
+ if(query.trim().length<2)item{Section("Кино на вечер");LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){items(homeBatch.entries.filter{it.kind!="Сериал"}.take(12)){e->PosterTile(e){selected=e}}}}
+ if(loading)item{Row(verticalAlignment=Alignment.CenterVertically){CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp));Text("OBSIDIAN · поиск источников",color=Ink.copy(alpha=.72f))}}
  val found=batch.entries.filter{(filter=="Все"||it.kind==filter)&&(!onlyPlayable||it.streams.isNotEmpty())}
- if(!loading&&found.isEmpty())item{Text(if(query.length<2)"Введи название. Поиск по открытым фильмам, Apple, TVmaze и TMDB при подключении." else "Ничего не найдено",color=Muted)}
- if(batch.failures.isNotEmpty())item{Text("Нет ответа: "+batch.failures.joinToString(),color=Muted,fontSize=12.sp)}
+ if(!loading&&found.isEmpty())item{Text(if(query.length<2)"Введи название. Поиск на русском и английском: Wikidata, локальный индекс, TVmaze и TMDB." else "Ничего не найдено",color=Ink.copy(alpha=.72f))}
+ if(batch.failures.isNotEmpty())item{Text("Нет ответа: "+batch.failures.joinToString(),color=Ink.copy(alpha=.72f),fontSize=12.sp)}
  items(found,key={it.id}){e->ResultTile(e){selected=e}}
  }
  tab==2->LazyColumn(Modifier.padding(pad).fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
- item{Section("Твоя медиатека");Text("История · избранное · локальные видео",color=Muted)}
- if(films.isEmpty())item{Text("Пока пусто. Добавь видео или выбери фильм из каталога.",color=Muted);Button(onClick={addDialog=true}){Text("Добавить")}}
- items(films,key={it.id}){f->Card(onClick={selectedFilm=f},colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.PlayArrow,null,tint=Ice);Column(Modifier.weight(1f).padding(horizontal=12.dp)){Text(f.title,fontWeight=FontWeight.SemiBold);Text(f.note,fontSize=12.sp,color=Muted);if(f.duration>0)LinearProgressIndicator(progress={ (f.position.toFloat()/f.duration.toFloat()).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())};if(f.favorite)Icon(Icons.Default.Favorite,null,tint=Ice)}}}
+ item{Section("Твоя медиатека");Text("История · избранное · локальные видео",color=Ink.copy(alpha=.72f))}
+ if(films.isEmpty())item{Text("Пока пусто. Добавь видео или выбери фильм из каталога.",color=Ink.copy(alpha=.72f));Button(onClick={addDialog=true}){Text("Добавить")}}
+ items(films,key={it.id}){f->Card(onClick={selectedFilm=f},colors=CardDefaults.cardColors(containerColor=Panel)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.PlayArrow,null,tint=MaterialTheme.colorScheme.primary);Column(Modifier.weight(1f).padding(horizontal=12.dp)){Text(f.title,fontWeight=FontWeight.SemiBold);Text(f.note,fontSize=12.sp,color=Ink.copy(alpha=.72f));if(f.duration>0)LinearProgressIndicator(progress={ (f.position.toFloat()/f.duration.toFloat()).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())};if(f.favorite)Icon(Icons.Default.Favorite,null,tint=MaterialTheme.colorScheme.primary)}}}
  }
  tab==3->LazyColumn(Modifier.padding(pad).fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
- item{Section("Source Control");Card(colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(18.dp)){Text("OBSIDIAN NETWORK",color=Ice,letterSpacing=2.sp,fontSize=12.sp);Spacer(Modifier.height(10.dp));Text(NetworkStatus.describe(context),fontSize=16.sp);Text("Автоматический поиск по подключённым каталогам",color=Muted,fontSize=12.sp)}}}
- item{SettingRow("Встроенные источники","Blender · открытые фильмы"){tab=0}}
+ item{Section("Source Control");Card(colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(18.dp)){Text("OBSIDIAN NETWORK",color=MaterialTheme.colorScheme.primary,letterSpacing=2.sp,fontSize=12.sp);Spacer(Modifier.height(10.dp));Text(NetworkStatus.describe(context),fontSize=16.sp);Text("Автоматический поиск по подключённым каталогам",color=Ink.copy(alpha=.72f),fontSize=12.sp)}}}
+ item{SettingRow("Встроенные источники","Blender · открытые фильмы и тест плеера"){launchSource()}}
  item{SettingRow("Пользовательские источники","JSON-каталоги · сайты · проверка сети"){launchSource()}}
  item{SettingRow("Поиск фильмов и сериалов","Apple / TVmaze · TMDB при подключении"){tab=1}}
- item{Text("Источники метаданных не предоставляют встроенное видео. Для коммерческих фильмов используется официальный сервис с доступом.",color=Muted,fontSize=13.sp)}
+ item{Text("Источники метаданных не предоставляют встроенное видео. Для коммерческих фильмов используется официальный сервис с доступом.",color=Ink.copy(alpha=.72f),fontSize=13.sp)}
  }
  else->LazyColumn(Modifier.padding(pad).fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
- item{Section("Настройки");Text("VESPER 0.3.0 · NOCTURNE",color=Ice)}
+ item{Section("Настройки");Text("VESPER 0.4.0 · ECLIPSE REBORN",color=MaterialTheme.colorScheme.primary)}
+ item{Section("OBSIDIAN OPTICS");Text("Тема и графика",color=Ink.copy(alpha=.72f));LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){items(listOf("Obsidian","Abyss","Phantom","Mercury","Crimson")){v->FilterChip(selected=optics.theme==v,onClick={onOptics(optics.copy(theme=v))},label={Text(v)})}};LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){items(listOf("Cinematic","Balanced","Performance")){v->FilterChip(selected=optics.mode==v,onClick={onOptics(optics.copy(mode=v))},label={Text(v)})}};Text("Размытие и волны отключаются в Performance. Android 12+ — аппаратное размытие.",color=Ink.copy(alpha=.72f),fontSize=12.sp)}
  item{SettingRow("TMDB",if(token.isBlank())"Подключить личный API Read Access Token" else "Токен сохранён на устройстве"){tokenDialog=true}}
  item{SettingRow("Сеть и диагностика",NetworkStatus.describe(context)){launchSource()}}
  item{SettingRow("Расширенные настройки","История · ссылки · локальные файлы"){context.startActivity(Intent(context,MainActivity::class.java))}}
  item{SettingRow("Открыть TMDB","Получение токена"){goSite("https://www.themoviedb.org/settings/api")}}
- item{Section("OBSIDIAN");Text(if(Obsidian.nativeAvailable)"Rust JNI · подключён" else "Android fallback",color=Ice);Text("Без собственного сервера и телеметрии VESPER. Внешние каталоги получают поисковые запросы. TMDB: This product uses the TMDB API but is not endorsed or certified by TMDB. TVmaze: CC BY-SA.",color=Muted,fontSize=12.sp)}
+ item{Section("OBSIDIAN");Text(if(Obsidian.nativeAvailable)"Rust JNI · подключён" else "Android fallback",color=MaterialTheme.colorScheme.primary);Text("Без собственного сервера и телеметрии VESPER. Внешние каталоги получают поисковые запросы. TMDB: This product uses the TMDB API but is not endorsed or certified by TMDB. TVmaze: CC BY-SA. Wikidata: CC0.",color=Ink.copy(alpha=.72f),fontSize=12.sp)}
  }
  }
  }
@@ -165,23 +172,41 @@ class NocturneActivity:ComponentActivity(){
 }
 @Composable private fun Section(t:String,modifier:Modifier=Modifier){Text(t,modifier=modifier.padding(bottom=6.dp),fontSize=22.sp,fontWeight=FontWeight.SemiBold,color=Ink)}
 @Composable private fun Waves(modifier:Modifier=Modifier){
+ if(!LocalOptics.current.effects)return
  val transition=rememberInfiniteTransition(label="waves");val phase by transition.animateFloat(initialValue=0f,targetValue=6.283f,animationSpec=infiniteRepeatable(tween(11000,easing=LinearEasing)),label="phase")
- Canvas(modifier){for(i in 0..21){val y=size.height*(.16f+i*.024f);val s=kotlin.math.sin(phase+i*.11f)*size.height*.08f;val path=Path().apply{moveTo(-size.width*.1f,y);cubicTo(size.width*.22f,y-size.height*.48f+s,size.width*.54f,y+size.height*.65f-s,size.width*1.1f,y-size.height*.14f)};drawPath(path,Ice.copy(alpha=.025f+i*.004f),style=Stroke(.8f))}}
+ Canvas(modifier){for(i in 0..21){val y=size.height*(.16f+i*.024f);val s=kotlin.math.sin(phase+i*.11f)*size.height*.08f;val path=Path().apply{moveTo(-size.width*.1f,y);cubicTo(size.width*.22f,y-size.height*.48f+s,size.width*.54f,y+size.height*.65f-s,size.width*1.1f,y-size.height*.14f)};drawPath(path,MaterialTheme.colorScheme.primary.copy(alpha=.025f+i*.004f),style=Stroke(.8f))}}
 }
 @Composable private fun Art(e:CinemaEntry,modifier:Modifier=Modifier,wide:Boolean=false){
- Box(modifier.background(Brush.linearGradient(listOf(Raised,Violet.copy(alpha=.4f),Night))),contentAlignment=Alignment.Center){
+ val accent=MaterialTheme.colorScheme.primary
+ Box(modifier.background(Brush.linearGradient(listOf(Raised,Violet.copy(alpha=.34f),Night))),contentAlignment=Alignment.Center){
  val img=if(wide)e.backdrop.ifBlank{e.poster}else e.poster
- if(img.startsWith("https://"))AsyncImage(model=img,contentDescription=e.title,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())else{Waves(Modifier.fillMaxSize());Text(e.original.ifBlank{e.title}.take(60),fontSize=15.sp,color=Ice,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(12.dp),maxLines=3)}
+ Waves(Modifier.fillMaxSize())
+ if(!wide)Text(e.original.ifBlank{e.title}.take(60),fontSize=15.sp,color=accent,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(12.dp),maxLines=3)
+ if(img.startsWith("https://"))AsyncImage(model=img,contentDescription=e.title,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
  }
 }
 @Composable private fun Hero(e:CinemaEntry,onClick:(()->Unit)?){
- Box(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(25.dp)).then(if(onClick!=null)Modifier.clickable{onClick()}else Modifier)){
+ val optics=LocalOptics.current
+ val accent=MaterialTheme.colorScheme.primary
+ val shape=RoundedCornerShape(26.dp)
+ Box(Modifier.fillMaxWidth().height(350.dp).clip(shape).border(1.dp,accent.copy(alpha=.18f),shape).then(if(onClick!=null)Modifier.clickable{onClick()}else Modifier)){
  Art(e,Modifier.fillMaxSize(),true)
- Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Night.copy(alpha=.2f),Night.copy(alpha=.98f)))))
- Column(Modifier.align(Alignment.BottomStart).padding(20.dp)){Text("V E S P E R   /   C I N E M A",fontSize=10.sp,letterSpacing=2.sp,color=Ice);Spacer(Modifier.height(8.dp));Text(e.title,fontSize=31.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis);Text(listOf(e.year,e.kind,e.rating).filter{it.isNotBlank()}.joinToString(" · "),color=Muted,fontSize=13.sp);if(onClick!=null){Spacer(Modifier.height(14.dp));Button(onClick=onClick,shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.PlayArrow,null);Text("Подробнее")}}}
+ Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Night.copy(alpha=.10f),Night.copy(alpha=.92f)))))
+ Column(Modifier.align(Alignment.BottomStart).padding(12.dp)){
+ val glass=RoundedCornerShape(20.dp)
+ Box(Modifier.fillMaxWidth().clip(glass).border(1.dp,accent.copy(alpha=.23f),glass)){
+ if(optics.glass&&(e.backdrop.isNotBlank()||e.poster.isNotBlank()))Art(e,Modifier.matchParentSize().blur(if(optics.mode=="Cinematic")26.dp else 15.dp),true)
+ Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Panel.copy(alpha=.78f),Night.copy(alpha=.90f)))))
+ Column(Modifier.padding(16.dp)){
+ Text("V E S P E R   /   C I N E M A",fontSize=10.sp,letterSpacing=2.sp,color=accent,fontWeight=FontWeight.Medium)
+ Spacer(Modifier.height(8.dp));Text(e.title,fontSize=30.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+ Text(listOf(e.year,e.kind,e.rating.takeIf{it.isNotBlank()}?.let{"★ "+it}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · "),color=Ink.copy(alpha=.83f),fontSize=13.sp)
+ if(onClick!=null){Spacer(Modifier.height(13.dp));Button(onClick=onClick,shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.PlayArrow,null);Text("Подробнее")}}
+ }}
+ }
  }
 }
-@Composable private fun PosterTile(e:CinemaEntry,onClick:()->Unit){Column(Modifier.width(132.dp).clickable(onClick=onClick)){Art(e,Modifier.fillMaxWidth().height(185.dp).clip(RoundedCornerShape(16.dp)));Spacer(Modifier.height(7.dp));Text(e.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp,fontWeight=FontWeight.Medium);Text(listOf(e.year,if(e.streams.isNotEmpty())"Смотреть" else e.kind).filter{it.isNotBlank()}.joinToString(" · "),fontSize=11.sp,color=Muted)}}
-@Composable private fun FilmTile(f:Film,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.width(180.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(15.dp)){Icon(Icons.Default.PlayArrow,null,tint=Ice);Text(f.title,maxLines=2);if(f.duration>0)LinearProgressIndicator(progress={(f.position.toFloat()/f.duration.toFloat()).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth());Text("Продолжить",fontSize=12.sp,color=Muted)}}}
-@Composable private fun ResultTile(e:CinemaEntry,onClick:()->Unit){Card(onClick=onClick,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically){Art(e,Modifier.width(78.dp).height(110.dp).clip(RoundedCornerShape(10.dp)));Column(Modifier.weight(1f).padding(start=12.dp)){Text(e.title,fontSize=17.sp,fontWeight=FontWeight.SemiBold,maxLines=2);Text(listOf(e.year,e.kind,e.rating).filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,color=Muted);Spacer(Modifier.height(7.dp));Text(e.source,fontSize=11.sp,color=Muted,maxLines=2);Text(if(e.streams.isNotEmpty())"▷ Встроенный просмотр" else "Карточка / официальный каталог",fontSize=12.sp,color=Ice)}}}}
-@Composable private fun SettingRow(t:String,s:String,onClick:()->Unit){Card(onClick=onClick,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(17.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(t,fontWeight=FontWeight.SemiBold);Text(s,fontSize=12.sp,color=Muted)};Text("›",fontSize=25.sp,color=Ice)}}}
+@Composable private fun PosterTile(e:CinemaEntry,onClick:()->Unit){Column(Modifier.width(132.dp).clickable(onClick=onClick)){Art(e,Modifier.fillMaxWidth().height(185.dp).clip(RoundedCornerShape(16.dp)));Spacer(Modifier.height(7.dp));Text(e.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp,fontWeight=FontWeight.Medium);Text(listOf(e.year,if(e.streams.isNotEmpty())"Смотреть" else e.kind).filter{it.isNotBlank()}.joinToString(" · "),fontSize=11.sp,color=Ink.copy(alpha=.72f))}}
+@Composable private fun FilmTile(f:Film,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.width(180.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(15.dp)){Icon(Icons.Default.PlayArrow,null,tint=MaterialTheme.colorScheme.primary);Text(f.title,maxLines=2);if(f.duration>0)LinearProgressIndicator(progress={(f.position.toFloat()/f.duration.toFloat()).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth());Text("Продолжить",fontSize=12.sp,color=Ink.copy(alpha=.72f))}}}
+@Composable private fun ResultTile(e:CinemaEntry,onClick:()->Unit){Card(onClick=onClick,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically){Art(e,Modifier.width(78.dp).height(110.dp).clip(RoundedCornerShape(10.dp)));Column(Modifier.weight(1f).padding(start=12.dp)){Text(e.title,fontSize=17.sp,fontWeight=FontWeight.SemiBold,maxLines=2);Text(listOf(e.year,e.kind,e.rating).filter{it.isNotBlank()}.joinToString(" · "),fontSize=12.sp,color=Ink.copy(alpha=.72f));Spacer(Modifier.height(7.dp));Text(e.source,fontSize=11.sp,color=Ink.copy(alpha=.72f),maxLines=2);Text(if(e.streams.isNotEmpty())"▷ Встроенный просмотр" else "Карточка / официальный каталог",fontSize=12.sp,color=MaterialTheme.colorScheme.primary)}}}}
+@Composable private fun SettingRow(t:String,s:String,onClick:()->Unit){Card(onClick=onClick,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(17.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(t,fontWeight=FontWeight.SemiBold);Text(s,fontSize=12.sp,color=Ink.copy(alpha=.72f))};Text("›",fontSize=25.sp,color=MaterialTheme.colorScheme.primary)}}}

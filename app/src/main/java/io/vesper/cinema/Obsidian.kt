@@ -4,6 +4,12 @@ import java.net.URI
 object Obsidian {
  val nativeAvailable=runCatching { System.loadLibrary("obsidian_engine") }.isSuccess
  private external fun nativeClassify(value:String):Int
+ private external fun nativeScore(query:String,title:String):Int
+ fun score(query:String,title:String):Int {
+ fun norm(s:String)=s.lowercase(java.util.Locale.ROOT).replace('ё','е').filter{it.isLetterOrDigit()}
+ val a=norm(query);val b=norm(title);val fallback=if(a.isEmpty()||b.isEmpty())0 else if(a==b)100 else if(b.contains(a))86 else 0
+ return if(nativeAvailable)runCatching{nativeScore(query,title)}.getOrDefault(fallback)else fallback
+ }
  fun classify(value:String):Int {
  val fallback=when(Uri.parse(value).scheme?.lowercase()){ "https"->1; "content"->2; else->0 }
  val type=if(nativeAvailable) runCatching { nativeClassify(value) }.getOrDefault(fallback) else fallback

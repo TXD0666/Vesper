@@ -2,7 +2,7 @@ name: Build VESPER APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, eclipse-reborn]
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Test OBSIDIAN search core
+        run: cargo test --manifest-path obsidian-engine/Cargo.toml
       - name: Build OBSIDIAN
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
@@ -37,10 +39,10 @@ jobs:
       - name: Prepare APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/VESPER-0.3.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/VESPER-0.3.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/VESPER-0.4.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/VESPER-0.4.0.apk
       - uses: actions/upload-artifact@v4
         with:
           name: VESPER-APK
-          path: dist/VESPER-0.3.0.apk
+          path: dist/VESPER-0.4.0.apk
           if-no-files-found: error

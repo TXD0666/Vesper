@@ -1,6 +1,9 @@
-# VESPER 0.3.0 — NOCTURNE
-Compose mobile redesign · OBSIDIAN Rust/JNI · Android Media3.
-Search: open Blender films (CC BY), Apple US store metadata, TVmaze (CC BY-SA), optional TMDB API Read Access Token and configured HTTPS JSON catalogs. Search results distinguish metadata and actual playback. Apple and TVmaze entries link to their sites; they do not supply full video. TMDB attribution in settings. Open films have creator attribution and project link. Network availability is not guaranteed. Automatic source ranking checks HTTPS responses, then tries alternatives on pre-ready playback failures. No DRM circumvention or arbitrary site extraction.
-Custom JSON entries: title, url, note; optional original, year, kind, poster, alternatives (array of same-title HTTPS streams). Matching metadata requires exact normalized title and year. Only add authorized sources.
-## Build
-GitHub Actions → Build VESPER APK → Artifacts → VESPER-APK. Debug build, signing key may differ; uninstalling the old build deletes local data. Full permanent signing, episodes, custom player overlay, TV UI and hardware tests are not included yet.
+# VESPER 0.4.0 — ECLIPSE REBORN (development)
+Branch eclipse-reborn; main remains NOCTURNE.
+- Local bilingual discovery index + online Wikidata CC0, TVmaze CC BY-SA, optional personal TMDB token and existing authorized JSON catalogs. Apple store links only. Search native ranking uses Rust JNI with fallback; tests included. Index entries do not provide media.
+- Home uses real online metadata and locally authored title-card placeholders when no permitted artwork is supplied. TMDB token required for TMDB movie images/trending. TVmaze images are sourced from its API. No fabricated ratings or sources.
+- OBSIDIAN OPTICS: themes, reduced-effects mode, glass-like panels; Compose blur on the artwork layer on API 31+, tint fallback below that; not a full scene-wide live glass compositor.
+- Existing Media3 controls preserved; branded overlay, speed, external player, PiP where supported, bounded startup/rebuffer and same-title alternative URLs. Playback only for local, openly licensed or authorized streams; metadata alone is not playable.
+- No own server or app telemetry; third-party requests are sent to selected providers. TMDB token stored locally as before.
+- Still requires build and physical device testing. Persistent signing, full episode navigation, downloads, adaptive per-image palette, full graphics compositor, all-Rust networking, complete custom source UI and recommendations are not finished.
+Build: GitHub Actions → Build VESPER APK → select eclipse-reborn branch. APK is a debug build; signature can differ from prior APK. Do not remove installed version before backing up any important local data.

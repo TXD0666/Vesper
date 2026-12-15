@@ -30,7 +30,7 @@ object CinemaCatalog {
   require(valid(url)){"HTTPS required"}
   var current=url
   repeat(5){
-   val c=(URL(current).openConnection() as HttpURLConnection).apply{instanceFollowRedirects=false;connectTimeout=6500;readTimeout=8000;setRequestProperty("User-Agent","VESPER/0.3");setRequestProperty("Accept-Encoding","identity");if(range)setRequestProperty("Range","bytes=0-0");if(token.isNotBlank()&&URL(current).host=="api.themoviedb.org")setRequestProperty("Authorization","Bearer "+token)}
+   val c=(URL(current).openConnection() as HttpURLConnection).apply{instanceFollowRedirects=false;connectTimeout=6500;readTimeout=8000;setRequestProperty("User-Agent","VESPER/0.4 (https://github.com/TXD0666/Vesper)");setRequestProperty("Accept-Encoding","identity");if(range)setRequestProperty("Range","bytes=0-0");if(token.isNotBlank()&&URL(current).host=="api.themoviedb.org")setRequestProperty("Authorization","Bearer "+token)}
    try{val code=c.responseCode
     if(code in 300..399&&code!=304){val next=c.getHeaderField("Location")?:error("Redirect without location");current=URL(URL(current),next).toString();c.disconnect();require(valid(current)){"HTTPS redirect required"}}
     else return c
@@ -55,10 +55,29 @@ object CinemaCatalog {
  val a=JSONObject(json(url,t)).getJSONArray("results");return (0 until minOf(a.length(),40)).mapNotNull{a.optJSONObject(it)?.let(::tmdbEntry)}
  }
  private fun tvmaze(q:String):List<CinemaEntry>{
- if(q.isBlank())return emptyList()
- val a=JSONArray(json("https://api.tvmaze.com/search/shows?q="+enc(q)))
- return (0 until minOf(a.length(),20)).mapNotNull{i->val o=a.optJSONObject(i)?.optJSONObject("show")?:return@mapNotNull null;val title=o.str("name");if(title.isBlank())return@mapNotNull null
+ val a=JSONArray(json(if(q.isBlank())"https://api.tvmaze.com/shows?page=0" else "https://api.tvmaze.com/search/shows?q="+enc(q)))
+ return (0 until minOf(a.length(),20)).mapNotNull{i->val row=a.optJSONObject(i)?:return@mapNotNull null;val o=if(q.isBlank())row else row.optJSONObject("show")?:return@mapNotNull null;val title=o.str("name");if(title.isBlank())return@mapNotNull null
  CinemaEntry("tvmaze-"+o.optInt("id"),title,title,date(o.str("premiered")),"Сериал",clean(o.str("summary")),o.optJSONObject("image")?.str("medium").orEmpty(),rating=o.optJSONObject("rating")?.str("average").orEmpty(),source="TVmaze · CC BY-SA",page=o.str("url"))}
+ }
+ private fun wikidata(q:String):List<CinemaEntry>{
+ if(q.isBlank())return emptyList()
+ val api="https://www.wikidata.org/w/api.php?format=json&"
+ val lang=if(q.any{it in 'А'..'я'||it=='ё'||it=='Ё'})"ru" else "en"
+ val hits=JSONObject(json(api+"action=wbsearchentities&language="+lang+"&uselang="+lang+"&type=item&limit=18&search="+enc(q))).getJSONArray("search")
+ val ids=(0 until hits.length()).mapNotNull{hits.optJSONObject(it)?.str("id")?.takeIf{v->v.matches(Regex("Q[0-9]+"))}}
+ if(ids.isEmpty())return emptyList()
+ val entities=JSONObject(json(api+"action=wbgetentities&props=labels%7Cdescriptions%7Cclaims&languages=ru%7Cen&ids="+enc(ids.joinToString("|")))).getJSONObject("entities")
+ return ids.mapNotNull{id->
+  val o=entities.optJSONObject(id)?:return@mapNotNull null
+  fun localized(key:String,language:String)=o.optJSONObject(key)?.optJSONObject(language)?.str("value").orEmpty()
+  val ru=localized("labels","ru");val en=localized("labels","en");val desc=localized("descriptions","ru");val enDesc=localized("descriptions","en");val both=(desc+" "+enDesc).lowercase(Locale.ROOT)
+  val series=listOf("телесериал","телевизионный сериал","tv series","television series","web series","аниме-сериал").any{both.contains(it)}
+  val movie=listOf("фильм","film","movie","мультфильм","кинокартина").any{both.contains(it)}
+  if((!series&&!movie)||listOf("персонаж","character","film series","серия фильмов","film festival","кинофестиваль","порнограф","pornographic").any{both.contains(it)})return@mapNotNull null
+  val title=ru.ifBlank{en};if(title.isBlank())return@mapNotNull null
+  val year=o.optJSONObject("claims")?.optJSONArray("P577")?.optJSONObject(0)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")?.optJSONObject("value")?.str("time")?.removePrefix("+")?.take(4).orEmpty().takeIf{it.all(Char::isDigit)}.orEmpty()
+  CinemaEntry("wiki-"+id,title,en,year,if(series)"Сериал" else if(both.contains("мультфильм")||both.contains("animated film"))"Мультфильм" else "Фильм",desc.ifBlank{enDesc},source="Wikidata · CC0",page="https://www.wikidata.org/wiki/"+id)
+ }
  }
  private fun apple(q:String):List<CinemaEntry>{
  if(q.isBlank())return emptyList()
@@ -74,7 +93,7 @@ object CinemaCatalog {
  }
  private fun matches(e:CinemaEntry,q:String):Boolean{
  if(q.isBlank())return true;val n=norm(q);if(n.isBlank())return true
- return listOf(e.title,e.original).any{norm(it).contains(n)}||e.year==q.trim()
+ return RebornIndex.rank(e,q)>=60||e.year==q.trim()
  }
  fun connect(metadata:CinemaEntry,available:List<CinemaEntry>):CinemaEntry{
  if(metadata.streams.isNotEmpty()||metadata.year.isBlank())return metadata
@@ -85,12 +104,25 @@ object CinemaCatalog {
  suspend fun search(c:Context,q:String):SearchBatch=supervisorScope{
  val token=token(c);val calls=mutableListOf<Pair<String,suspend ()->List<CinemaEntry>>>()
  if(token.isNotBlank())calls.add("TMDB" to {tmdb(q,token)})
- if(q.isNotBlank()){calls.add("TVmaze" to {tvmaze(q)});if(token.isBlank())calls.add("Apple" to {apple(q)})}
+ calls.add("TVmaze" to {tvmaze(q)})
+ if(q.isNotBlank()){calls.add("Wikidata" to {wikidata(q)});if(token.isBlank()){val translated=RebornIndex.find(q).firstOrNull{RebornIndex.rank(it,q)>=86}?.original?:q;calls.add("Apple" to {apple(translated)})}}
  userSources(c).forEach{s->calls.add(s.first to {custom(s)})}
  val results=calls.map{(name,call)->async(Dispatchers.IO){try{Triple(name,call(),false)}catch(e:CancellationException){throw e}catch(e:Exception){Triple(name,emptyList<CinemaEntry>(),true)}}}.awaitAll()
  val available=openFilms+results.flatMap{it.second}.filter{it.streams.isNotEmpty()}
- val merged=(openFilms.filter{matches(it,q)}+results.flatMap{it.second}.filter{it.streams.isEmpty()||matches(it,q)}).map{connect(it,available)}.distinctBy{it.id}
- SearchBatch(merged,results.filter{it.third}.map{it.first})
+ val remote=results.flatMap{it.second}.filter{it.streams.isEmpty()||matches(it,q)}
+ val local=RebornIndex.find(q)
+ val combined=(remote+local+openFilms.filter{matches(it,q)}).map{connect(it,available)}
+ val ordered=if(q.isBlank())combined else combined.sortedWith(compareByDescending<CinemaEntry>{RebornIndex.rank(it,q)}.thenByDescending{it.poster.isNotBlank()})
+ val merged=mutableListOf<CinemaEntry>()
+ for(e in ordered){
+ val names=listOf(e.title,e.original).map(::norm).filter{it.isNotBlank()}.toSet()
+ val i=merged.indexOfFirst{other->other.id==e.id||(e.year.isNotBlank()&&other.year==e.year&&((e.kind=="Сериал")== (other.kind=="Сериал"))&&listOf(other.title,other.original).map(::norm).any{it in names})}
+ if(i<0)merged.add(e)else{
+ val old=merged[i];val best=if(e.poster.isNotBlank()&&old.poster.isBlank())e else old
+ val other=if(best===old)e else old
+ merged[i]=best.copy(title=if(best.title.any{it in 'А'..'я'})best.title else other.title.takeIf{t->t.any{it in 'А'..'я'}}?:best.title,streams=(old.streams+e.streams).distinct().take(5))
+ }}
+ SearchBatch(merged.take(90),results.filter{it.third}.map{it.first})
  }
  suspend fun orderedStreams(entry:CinemaEntry):List<String> = supervisorScope{
  val urls=entry.streams.filter(::valid).distinct().take(5)
