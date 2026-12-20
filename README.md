@@ -1,6 +1,47 @@
-# VESPER 0.3.0 — NOCTURNE
-Compose mobile redesign · OBSIDIAN Rust/JNI · Android Media3.
-Search: open Blender films (CC BY), Apple US store metadata, TVmaze (CC BY-SA), optional TMDB API Read Access Token and configured HTTPS JSON catalogs. Search results distinguish metadata and actual playback. Apple and TVmaze entries link to their sites; they do not supply full video. TMDB attribution in settings. Open films have creator attribution and project link. Network availability is not guaranteed. Automatic source ranking checks HTTPS responses, then tries alternatives on pre-ready playback failures. No DRM circumvention or arbitrary site extraction.
-Custom JSON entries: title, url, note; optional original, year, kind, poster, alternatives (array of same-title HTTPS streams). Matching metadata requires exact normalized title and year. Only add authorized sources.
-## Build
-GitHub Actions → Build VESPER APK → Artifacts → VESPER-APK. Debug build, signing key may differ; uninstalling the old build deletes local data. Full permanent signing, episodes, custom player overlay, TV UI and hardware tests are not included yet.
+# VESPER · WORMHOLE
+
+Домашний кинотеатр для Android и Android TV. Выбирайте фильм по настроению, устраивайте дуэли между кандидатами и управляйте телевизором с телефона.
+
+## Скачать WORMHOLE
+
+| Устройство | Версия | Установочный файл |
+| --- | --- | --- |
+| Телефон | 0.15.0 · сборка 16 | [Скачать APK для Android](https://github.com/TXD0666/Vesper/releases/download/vesper-v0.15.0/VESPER-0.15.0-16.apk) |
+| Телевизор | 0.3.0 · сборка 3 | [Скачать APK для Android TV](https://github.com/TXD0666/Vesper/releases/download/vesper-v0.15.0/VESPER-TV-0.3.0-3.apk) |
+
+[Страница выпуска](https://github.com/TXD0666/Vesper/releases/tag/vesper-v0.15.0) · [Исходники WORMHOLE (ZIP)](https://github.com/TXD0666/Vesper/releases/download/vesper-v0.15.0/VESPER-0.15.0-and-TV-0.3.0-source.zip) · [Последний релиз](https://github.com/TXD0666/Vesper/releases/latest)
+
+Репозиторий закрыт. Если GitHub показывает 404, войдите в аккаунт с доступом к Vesper и откройте ссылку снова.
+
+## Установка и обновление
+
+**AURORA можно обновить без удаления приложения.** Если Android сообщает о несовместимой подписи, проверьте, какой APK вы скачали. Удаление приложения стирает локальные данные.
+
+- **На телефоне** откройте скачанный APK в «Загрузках» и подтвердите установку.
+- **На телевизоре с AURORA** включите LINK, отсканируйте QR-код телефоном и передайте APK для Android TV через браузер или CONNECT. Подтвердите обновление на телевизоре.
+- **Для первой установки на ТВ** перенесите телевизионный APK на флешку и откройте его через файловый менеджер телевизора.
+
+Для LINK подключите оба устройства к одной доверенной домашней сети. Первичная привязка и браузерный пульт используют HTTP. Не публикуйте QR-код.
+
+## Как проходит вечер?
+
+Выберите режим «Если немного пива», «Если уже водка» или **OBLIVION**. Укажите годы, добавьте любимые жанры и исключите лишние. Если мнения разделились, запустите **DUEL** — турнир фильмов.
+
+| Задача | Что открыть |
+| --- | --- |
+| Уложиться в пару часов | В разделе «На вечер» ограничьте длительность и проверьте расчётное время окончания. С полуночи до 06:00 доступен MIDNIGHT. |
+| Вспомнить, где остановились | На главной выберите «На чём мы остановились?». В карточке фильма откройте MEMORY, чтобы продолжить или отмотать на 5, 15 или 30 минут. |
+| Сменить фон | Нажмите на логотип VESPER на телефоне или откройте ARCHIVE на ТВ. Можно закрепить один из 32 вариантов оформления. |
+| Использовать телефон как пульт | Откройте CONNECT. Если плеер передаёт прогресс, на телефоне видны позиция и ожидаемое время окончания. |
+
+## Если фильм не запускается
+
+Откройте **PULSE** для проверки сети и включённых источников. В **NEXUS** выберите другой источник. Наличие карточки фильма или найденного плеера не гарантирует доступность видео. MEMORY сохраняет позицию только в совместимых плеерах.
+
+**TUNNEL** работает с собственным профилем WireGuard. VPN-сервер в комплект не входит. Не загружайте конфигурацию с закрытым ключом в репозиторий.
+
+## Для разработчиков
+
+Код в основной ветке относится к более ранней версии VESPER. Для сборки WORMHOLE скачайте приложенный к релизу архив `VESPER-0.15.0-and-TV-0.3.0-source.zip`. В его README есть инструкции по сборке и запуску тестов.
+
+Для обновления установленных приложений используйте подписанные APK из Releases. У отладочных сборок из GitHub Actions подпись может отличаться.
