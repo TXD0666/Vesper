@@ -1,0 +1,23 @@
+name: Attach TRINITY to verified draft
+on:
+  push:
+    branches: ['release/trinity-0.17.0']
+    paths: ['.github/workflows/trinity.yml']
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/TXD0666/Vesper | jq -e '.id==1497633667 and (.private==false)' >/dev/null
+          gh api repos/TXD0666/Vesper/releases/490448460 | jq -e '.draft and .tag_name=="vesper-v0.17.0" and (.assets|length)==0' >/dev/null
+          sha256sum -c SHA256SUMS
+          gh release upload vesper-v0.17.0 -R TXD0666/Vesper VESPER-0.17.0-18.apk VESPER-0.17.0-source.zip
