@@ -1,0 +1,103 @@
+package io.vesper.cinema
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val dim=Color(0xFFBBBBBF)
+
+@Composable internal fun SourceLine(options:NexusPrefs,checks:Map<WebProvider,CheckResult>,pending:Boolean,show:()->Unit){
+    val accent=MaterialTheme.colorScheme.primary
+    val available=checks.values.count{it.option!=null}
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(accent.copy(.075f))
+        .clickable(onClick=show).padding(horizontal=16.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+        if(pending)CircularProgressIndicator(Modifier.size(12.dp),strokeWidth=1.5.dp)
+        else Box(Modifier.size(8.dp).background(if(available>0)accent else dim,CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)){
+            Text("NEXUS   /   "+when{
+                options.enabled.isEmpty()->"ВЫКЛ."
+                pending->"ПОИСК"
+                else->"$available ИЗ "+options.enabled.size
+            },color=accent,letterSpacing=1.6.sp,fontSize=10.sp,fontWeight=FontWeight.Bold)
+            Text("Озвучка · "+options.voice,color=Color.White,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+        Text("Источники  ›",color=accent,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+    }
+}
+
+@Composable internal fun NexusPanel(film:String,opts:NexusPrefs,checks:Map<WebProvider,CheckResult>,
+    pending:Boolean,save:(NexusPrefs)->Unit,refresh:()->Unit,launch:((WebOption)->Unit)?,dismiss:()->Unit){
+    VesperSheet("NEXUS  5.0",dismiss,expanded=true){
+        Text(film,fontWeight=FontWeight.SemiBold,fontSize=17.sp,color=MaterialTheme.colorScheme.primary)
+        Text("Любимая озвучка",fontWeight=FontWeight.SemiBold)
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            for(v in voiceLabels)Pill(v,opts.voice==v){save(opts.copy(voice=v))}
+        }
+        Text("ECLIPSE выберет доступную озвучку. Найденный плеер ещё не гарантирует запуск видео.",fontSize=12.sp,color=dim,lineHeight=17.sp)
+        for(p in WebProvider.entries.sortedByDescending{it.eclipse}){
+            val checked=p in opts.enabled
+            val result=checks[p]
+            val option=result?.option
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF18181B)).padding(horizontal=14.dp,vertical=9.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(p.label+(if(p.eclipse)"  ·  ECLIPSE" else ""),fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+                        Text(when{
+                            !checked->"Поиск выключен"
+                            result==null->if(pending)"Проверяем…" else "Ещё не проверяли"
+                            else->result.status+" · "+result.elapsed+" мс"
+                        },fontSize=12.sp,lineHeight=16.sp,color=dim)
+                    }
+                    Switch(checked,onCheckedChange={on->
+                        save(opts.copy(enabled=WebProvider.entries.filter{if(it==p)on else it in opts.enabled},
+                            preferred=if(!on&&p.key==opts.preferred)"" else opts.preferred))
+                    })
+                }
+                if(result!=null&&checked){
+                    Text("Проверено в "+clockAt(result.timestamp)+"  ·  "+p.domain,color=dim,fontSize=11.sp)
+                    if(option!=null){
+                        if(option.voices.isNotEmpty())Text("По карточке · "+option.voices.joinToString("  /  "),fontSize=12.sp,lineHeight=17.sp,color=dim)
+                        if(launch!=null)TextButton(onClick={launch(option)}){Text("▶   Открыть плеер")}
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick=refresh,enabled=!pending&&opts.enabled.isNotEmpty(),modifier=Modifier.fillMaxWidth()){
+            Text(if(pending)"Проверяем…" else "Обновить результаты")
+        }
+        Text("Открывать первым",fontWeight=FontWeight.SemiBold)
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            Pill("Авто",opts.preferred.isBlank()){save(opts.copy(preferred=""))}
+            for(p in opts.enabled)Pill(p.label,opts.preferred==p.key){save(opts.copy(preferred=p.key))}
+        }
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text("Запасной сайт при ошибке загрузки",Modifier.weight(1f),fontSize=14.sp)
+            Switch(opts.fallback,onCheckedChange={save(opts.copy(fallback=it))})
+        }
+        Text("Сайты получают название и год. Найденный плеер может зависеть от региона или содержать рекламу. Не вводи на сторонних страницах пароли или данные карты.",fontSize=12.sp,color=dim,lineHeight=17.sp)
+        Button(onClick=dismiss,modifier=Modifier.fillMaxWidth()){Text("Готово")}
+    }
+}
+
+internal fun eveningNote(entry:CinemaEntry):String=when(entry.title){
+    "Интерстеллар"->"Один час на планете Миллер — семь лет на Земле. Завтра на работу можно не идти."
+    "Дюна"->"Спайс есть. А кто забыл лёд?"
+    "Во все тяжкие"->"После первой серии все химики. После третьей уже звонят Солу."
+    "Начало"->"Если уснёшь, фильм продолжится внутри."
+    "Форсаж"->"За семью. И за того, кто сегодня вызовет такси."
+    "Мальчишник в Вегасе"->"Документалка о том, зачем мы сделали «Вспомнить прошлое»."
+    "Оппенгеймер"->"Три часа. Отличный повод заранее договориться, кто ставит на паузу."
+    else->""
+}
