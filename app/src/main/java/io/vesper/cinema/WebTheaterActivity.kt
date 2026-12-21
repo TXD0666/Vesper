@@ -1,0 +1,561 @@
+package io.vesper.cinema
+
+import android.annotation.SuppressLint
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.*
+import android.widget.*
+
+/**
+ * Isolated top-level web player. Keep the provider's page and controls intact.
+ * Accept only validated public item pages; never import a site's cookies,
+ * copy a third-party player's tokens or expose a native JavaScript interface.
+ */
+class WebTheaterActivity:ComponentActivity(){
+    private var browser:WebView?=null
+    private var floating:View?=null
+    private var callback:WebChromeClient.CustomViewCallback?=null
+    private lateinit var root:FrameLayout
+    private lateinit var status:TextView
+    private lateinit var progress:ProgressBar
+    private lateinit var name:TextView
+    private lateinit var next:TextView
+    private var pages=listOf<String>()
+    private var index=0
+    private var fallbacks=0
+    private val current get()=pages[index]
+    private val site get()=WebProvider.entries.first{it.pageAllowed(current)}
+    private val store by lazy{Library(this)}
+    private val journal by lazy{Journal(this)}
+    private val probe by lazy{assets.open("theater.js").bufferedReader().use{it.readText()}}
+    private val requestedVoice by lazy{NexusPrefs.read(this).voice.takeIf{it in voiceLabels&&it!="Авто"}.orEmpty()}
+    private var film:Film?=null
+    private var session:Session?=null
+    private var clock=WebProgress()
+    private var latest:PlaybackSample?=null
+    private var paused=true
+    private var failed=false
+    private var lastSave=0L
+    private var ticks=0
+    private var voiceAttempted=false
+    private var seasonAttempted=false
+    private var episodeAttempted=false
+    private var restored=false
+    private var centered=false
+    private var generation=0
+    private fun capture(sample:PlaybackSample){
+        val f=film?:return
+        val now=android.os.SystemClock.elapsedRealtime()
+        val previous=latest
+        if(previous!=null&&(previous.season!=sample.season||previous.episode!=sample.episode)){
+            persist()
+            session=null;latest=null;clock=WebProgress()
+        }
+        val moving=clock.advance(sample,now)
+        if(session==null&&!moving)return
+        if(moving&&session==null){
+            Playback15.event(site,true)
+            session=journal.begin(f,intent.getStringExtra("mood").orEmpty())
+            lastSave=0
+        }
+        if(!sample.playing&&sample.position==0L&&!sample.ended)return
+        latest=sample
+        if(isTv)Now15.update(f,sample.position,sample.duration,sample.playing)
+        if(lastSave==0L||now-lastSave>=10000||sample.ended||previous?.playing!=sample.playing)persist()
+    }
+    private fun persist(){
+        val s=session?:return
+        val frame=latest?:return
+        val f=film?:return
+        lastSave=android.os.SystemClock.elapsedRealtime()
+        val done=frame.ended||!resumeEligible(frame.position,frame.duration)&&frame.position>0
+        val updated=f.copy(url=current,alternatives=pages.filter{it!=current},position=if(done)0 else frame.position,
+            duration=frame.duration,lastPlayed=System.currentTimeMillis(),webSeason=frame.season,webEpisode=frame.episode,
+            note="Веб-плеер · "+site.label+frame.episodeLabel)
+        film=updated
+        store.upsert(updated)
+        journal.save(s.copy(watched=clock.watched,position=frame.position,duration=frame.duration,finished=done))
+    }
+    private lateinit var topRow:LinearLayout
+    private lateinit var cinema:androidx.compose.ui.platform.ComposeView
+    private var controls by mutableStateOf<CinemaState?>(null)
+    private var interval by mutableIntStateOf(0)
+    private val rest by lazy{Intermission(this)}
+    private var original=false
+    private var missed=0
+    private var startSent=false
+    private var startupTime=0L
+    private var pip=false
+    private val runScript by lazy{assets.open("eclipse.js").bufferedReader().use{it.readText()}}
+    private val giveUp=Runnable{if(controls==null)restorePage()}
+    private fun restorePage(){
+        original=true
+        root.removeCallbacks(giveUp)
+        if(browser!=null&&site.eclipse)send("close",0,0)
+        topRow.visibility=View.VISIBLE
+        cinema.visibility=View.GONE
+        controls=null
+        window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_VISIBLE
+        centered=false
+    }
+    private fun immersive(){
+        window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+    }
+    private fun pip(){
+        if(android.os.Build.VERSION.SDK_INT>=26&&runCatching{
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16,9)).build())
+        }.getOrDefault(false))return
+        Toast.makeText(this,"Режим недоступен",Toast.LENGTH_SHORT).show()
+    }
+    override fun onPictureInPictureModeChanged(active:Boolean,config:android.content.res.Configuration){
+        super.onPictureInPictureModeChanged(active,config);pip=active
+        if(::cinema.isInitialized&&!original){
+            // Preserve the Compose timer and lock state while hiding controls in PiP.
+            cinema.visibility=if(active)View.INVISIBLE else View.VISIBLE
+            if(!active&&controls!=null)immersive()
+        }
+    }
+    private var qualityRestored=false
+    private var stalled18=0L
+    private var retried18=false
+    private var manual18=false
+    private fun qualityKey18()="web."+site.key+if(isTv)".tv" else if(getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered)".metered" else ".wifi"
+    private fun autoTrack18(n:Int,group:Int){
+        restoring18=true
+        try{send("track",n,group)}finally{restoring18=false}
+    }
+    private var restoring18=false
+    private fun send(action:String,value:Number=0,group:Int=0){
+        val view=browser?:return
+        if(action=="track"&&!restoring18){
+            val groupData=controls?.menus?.getOrNull(group)
+            if(groupData?.label=="Качество")groupData.titles.getOrNull(value.toInt())?.let{q->
+                manual18=true
+                getSharedPreferences("player_options",0).edit().putString(qualityKey18(),q).apply()
+            }
+        }
+        val args=org.json.JSONObject().put("action",action).put("value",value).put("group",group)
+        view.evaluateJavascript(runScript+"("+args+")",null)
+    }
+    private fun syncCinema(){
+        val view=browser?:return
+        if(original||paused||failed||!site.eclipse)return
+        val epoch=generation
+        view.evaluateJavascript(runScript+"({action:'read'})"){data->
+            if(view!==browser||generation!=epoch||original||paused||failed)return@evaluateJavascript
+            val obj=data?.takeIf{it.length<30000&&it.startsWith("{")}?.let{runCatching{org.json.JSONObject(it)}.getOrNull()}
+            val frame=obj?.let(CinemaState::from)
+            if(frame==null||!obj.optBoolean("fitted")){
+                if(++missed>=12)restorePage()
+                return@evaluateJavascript
+            }
+            missed=0
+            if(controls==null){
+                root.removeCallbacks(giveUp)
+                topRow.visibility=View.GONE;cinema.visibility=View.VISIBLE
+                startupTime=android.os.SystemClock.elapsedRealtime()
+                immersive()
+            }
+            controls=frame
+            val quality=frame.menus.indexOfFirst{it.label=="Качество"}
+            if(!qualityRestored&&quality>=0){
+                qualityRestored=true
+                val q=frame.menus[quality]
+                val pref=getSharedPreferences("player_options",0)
+                val key=qualityKey18()
+                val wanted=pref.getString(key,pref.getString("web."+site.key,"")).orEmpty()
+                val n=choose18(q.titles,wanted,if(isTv)0 else if(key.endsWith(".wifi"))1080 else 720)
+                if(n>=0&&n!=q.current)autoTrack18(n,quality)
+            }
+            if(frame.playing&&!frame.ready&&quality>=0&&!retried18&&!manual18){
+                val time=android.os.SystemClock.elapsedRealtime()
+                if(stalled18==0L)stalled18=time
+                if(time-stalled18>=8000){
+                    val q=frame.menus[quality]
+                    val lower=choose18(q.titles,"",frame.height-1)
+                    if(lower>=0&&lower!=q.current){
+                        retried18=true
+                        autoTrack18(lower,quality)
+                        message("Буферизация · пробуем "+q.titles[lower])
+                    }
+                }
+            }else{
+                stalled18=0L
+            }
+            if(!startSent){
+                startSent=true
+                if(!frame.playing)send("start")
+            }
+            if(frame.ready||frame.pos>0)startupTime=0
+            if(startupTime>0&&android.os.SystemClock.elapsedRealtime()-startupTime>15000){
+                if(fallbacks<pages.lastIndex&&NexusPrefs.read(this).fallback)failure("Нет видео")
+                else restorePage()
+                return@evaluateJavascript
+            }
+            if(frame.playing&&frame.ready)rest.check(clock.watched,{send("pause")},{send("play")})
+        }
+    }
+    private val poll=object:Runnable{
+        override fun run(){
+            val view=browser?:return
+            if(paused||failed)return
+            val epoch=generation
+            val f=film
+            if(ticks%2==0&&Shield.enabled(this@WebTheaterActivity,site.key))view.evaluateJavascript(Shield.script,null)
+            val early=ticks<18&&session==null&&!startSent
+            val prefs=org.json.JSONObject()
+                .put("selector",site.selector)
+                .put("center",!centered&&controls==null)
+                .put("voice",if(early&&!voiceAttempted)requestedVoice else "")
+                .put("season",if(early&&!seasonAttempted)f?.webSeason?:0 else 0)
+                .put("episode",if(early&&!episodeAttempted)f?.webEpisode?:0 else 0)
+                .put("duration",f?.duration?:0L)
+                .put("serial",f?.kind=="Сериал")
+                .put("savedSeason",f?.webSeason?:0).put("savedEpisode",f?.webEpisode?:0)
+                .put("resume",if(!restored&&f!=null&&resumeEligible(f.position,f.duration)&&
+                    (!intent.getBooleanExtra("restart",false)||session!=null||generation>1))f.position else 0L)
+            view.evaluateJavascript(probe+"("+prefs.toString()+")"){value->
+                if(view!==browser||generation!=epoch||paused||failed)return@evaluateJavascript
+                val result=value?.takeIf{it.length<1024&&it.startsWith("{")}?.let{runCatching{org.json.JSONObject(it)}.getOrNull()}
+                if(result?.optBoolean("found")==true){
+                    ticks++
+                    if(!opened){
+                        opened=true;root.removeCallbacks(waiting)
+                        progress.visibility=View.GONE
+                        message("")
+                    }
+                    val state=PlaybackSample.read(result)
+                    if(state!=null||ticks>=4)centered=true
+                    if(result.optBoolean("voice")){
+                        voiceAttempted=true
+                        Toast.makeText(this@WebTheaterActivity,"Выбрано в меню · "+requestedVoice,Toast.LENGTH_SHORT).show()
+                    }
+                    if(result.optString("changed")=="season")seasonAttempted=true
+                    if(result.optString("changed")=="episode")episodeAttempted=true
+                    if(!result.has("changed")&&!result.optBoolean("voice")&&ticks>=2)syncCinema()
+                    if(result.optBoolean("restored")){
+                        restored=true
+                        clock.reset()
+                    }else if(state!=null){
+                        if(state.playing){restored=true;voiceAttempted=true}
+                        capture(state)
+                    }
+                }
+                root.postDelayed(this,if(!original)500L else if(!opened||ticks<8)550L else 1800L)
+            }
+        }
+    }
+    private var opened=false
+    private val waiting=Runnable{if(!opened)failure("Страница не ответила")}
+    private fun message(text:String){
+        status.text=text
+        status.visibility=if(text.isBlank())View.GONE else View.VISIBLE
+    }
+    private fun dp(value:Int)=(value*resources.displayMetrics.density+.5f).toInt()
+    private fun label(textValue:String,action:(()->Unit)?=null)=TextView(this).apply{
+        text=textValue;setTextColor(if(action==null)Color.WHITE else 0xFFD8C3FF.toInt())
+        setPadding(dp(10),dp(6),dp(10),dp(6));gravity=Gravity.CENTER_VERTICAL
+        maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;textSize=14f
+        if(action!=null){minHeight=dp(44);setOnClickListener{action()}}
+    }
+    private fun closeFull(){
+        val view=floating?:return
+        root.removeView(view);floating=null
+        val cb=callback;callback=null
+        cb?.onCustomViewHidden()
+        window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_VISIBLE
+    }
+    override fun onBackPressed(){if(floating!=null)closeFull() else super.onBackPressed()}
+    private fun failure(reason:String){
+        if(failed)return
+        Playback15.event(site,false)
+        failed=true
+        restorePage()
+        root.removeCallbacks(poll)
+        root.removeCallbacks(waiting)
+        progress.visibility=View.GONE
+        if(fallbacks<pages.lastIndex&&NexusPrefs.read(this).fallback){
+            fallbacks++
+            Toast.makeText(this,site.label+" · "+reason+". Открываем резерв.",Toast.LENGTH_SHORT).show()
+            load((index+1)%pages.size)
+        }else message(reason+" · Коснись для повтора")
+    }
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun load(number:Int){
+        qualityRestored=false;manual18=false;retried18=false;stalled18=0L
+        if(session!=null){persist();session=null;latest=null;clock=WebProgress()}
+        generation++;ticks=0;voiceAttempted=false;seasonAttempted=false;episodeAttempted=false
+        restored=false;centered=false;failed=false
+        root.removeCallbacks(poll)
+        clock.reset()
+        closeFull()
+        browser?.let{it.stopLoading();(it.parent as? ViewGroup)?.removeView(it);it.destroy()}
+        browser=null
+        index=number
+        root.removeCallbacks(giveUp)
+        original=!site.eclipse||!getSharedPreferences("eclipse",0).getBoolean("player",true)
+        startSent=false;controls=null;missed=0
+        topRow.visibility=if(original)View.VISIBLE else View.GONE
+        cinema.visibility=if(original)View.GONE else View.VISIBLE
+        if(!original){immersive();root.postDelayed(giveUp,17000)}
+        opened=false
+        root.removeCallbacks(waiting)
+        progress.visibility=View.VISIBLE
+        val target=current
+        val service=site
+        name.text=service.label+"   ·   "+intent.getStringExtra("title").orEmpty()
+        next.text=if(pages.size>1)"Источник "+(index+1)+"/"+pages.size+" ›" else "Обновить"
+        message("Загружаем страницу…")
+        val web=runCatching{WebView(this)}.getOrNull()
+        if(web==null){restorePage();message("WebView недоступен. Открой в браузере ↗");return}
+        browser=web
+        holder.addView(web,FrameLayout.LayoutParams(-1,-1))
+        web.setBackgroundColor(Color.BLACK)
+        with(web.settings){
+            allowFileAccess=false;allowContentAccess=false
+            mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            javaScriptEnabled=true;javaScriptCanOpenWindowsAutomatically=false
+            setSupportMultipleWindows(true)
+            domStorageEnabled=true;useWideViewPort=true;loadWithOverviewMode=true
+            setGeolocationEnabled(false)
+            mediaPlaybackRequiresUserGesture=original
+            if(android.os.Build.VERSION.SDK_INT>=26)safeBrowsingEnabled=true
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
+        web.setDownloadListener{_,_,_,_,_->message("Скачивание с сайта отключено")}
+        web.webChromeClient=object:WebChromeClient(){
+            override fun onPermissionRequest(r:PermissionRequest){r.deny()}
+            override fun onShowCustomView(v:View,cb:CustomViewCallback){
+                if(floating!=null||browser!==web){cb.onCustomViewHidden();return}
+                floating=v;callback=cb
+                root.addView(v,FrameLayout.LayoutParams(-1,-1))
+                window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            }
+            override fun onHideCustomView(){if(browser===web)closeFull()}
+            override fun onJsPrompt(v:WebView,u:String,m:String,d:String?,r:JsPromptResult):Boolean{r.cancel();return true}
+            override fun onJsAlert(v:WebView,u:String,m:String,r:JsResult):Boolean{r.cancel();return true}
+            override fun onJsConfirm(v:WebView,u:String,m:String,r:JsResult):Boolean{r.cancel();return true}
+        }
+        val provider=site.key
+        web.webViewClient=object:WebViewClient(){
+            override fun shouldInterceptRequest(v:WebView,r:WebResourceRequest)=Shield.intercept(this@WebTheaterActivity,provider,r)
+            override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{
+                val url=r.url.toString()
+                if(r.isForMainFrame)return url.substringBefore('#')!=target
+                return r.url.scheme !in listOf("https","about","blob")
+            }
+            override fun onReceivedError(v:WebView,r:WebResourceRequest,e:WebResourceError){
+                if(browser===web&&r.isForMainFrame&&!opened){
+                    val why=when(e.errorCode){
+                        ERROR_HOST_LOOKUP->"DNS · адрес не найден"
+                        ERROR_TIMEOUT->"Таймаут подключения"
+                        ERROR_FAILED_SSL_HANDSHAKE->"TLS · сертификат или дата"
+                        else->"Сбой подключения"
+                    }
+                    root.post{if(browser===web)failure(why)}
+                }
+            }
+            override fun onReceivedHttpError(v:WebView,r:WebResourceRequest,e:WebResourceResponse){
+                if(browser===web&&r.isForMainFrame)root.post{if(browser===web)failure("HTTP "+e.statusCode)}
+            }
+            override fun onRenderProcessGone(v:WebView,detail:RenderProcessGoneDetail):Boolean{
+                if(browser===v){
+                    root.removeCallbacks(waiting);root.removeCallbacks(poll);closeFull();holder.removeView(v);browser=null;v.destroy()
+                    restorePage();message("Плеер остановлен · Коснись для повтора")
+                }
+                return true
+            }
+        }
+        root.postDelayed(waiting,21000)
+        web.loadUrl(target)
+        if(!paused)root.postDelayed(poll,700)
+    }
+    private lateinit var holder:FrameLayout
+    override fun onCreate(state:Bundle?){
+        super.onCreate(state)
+        film=runCatching{Film.from(org.json.JSONObject(intent.getStringExtra("film").orEmpty()))}.getOrNull()
+        pages=intent.getStringArrayListExtra("pages").orEmpty()
+            .filter{url->WebProvider.entries.any{it.pageAllowed(url)}}.distinct().take(WebProvider.entries.size)
+        if(pages.isEmpty()){finish();return}
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.statusBarColor=Color.BLACK;window.navigationBarColor=Color.BLACK
+        root=FrameLayout(this)
+        val column=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.BLACK)}
+        root.addView(column,FrameLayout.LayoutParams(-1,-1))
+        val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),0,dp(8),0)}
+        row.addView(label("‹ Назад"){finish()})
+        name=label("")
+        row.addView(name,LinearLayout.LayoutParams(0,-2,1f))
+        next=label(""){fallbacks=pages.size;load((index+1)%pages.size)}
+        row.addView(next)
+        row.addView(label("Браузер ↗"){
+            runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(current)))}.onFailure{message("Нет браузера")}
+        })
+        if(!isTv&&Link.paired(this)!="")row.addView(label("На ТВ"){Mirror.show(this)})
+        topRow=row;column.addView(row)
+        progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{isIndeterminate=true}
+        column.addView(progress,LinearLayout.LayoutParams(-1,dp(3)))
+        status=label(""){fallbacks=0;load(index)}
+        column.addView(status)
+        holder=FrameLayout(this)
+        column.addView(holder,LinearLayout.LayoutParams(-1,0,1f))
+        interval=rest.minutes
+        cinema=androidx.compose.ui.platform.ComposeView(this).apply{
+            setContent{
+                val screen=controls
+                val accent=androidx.compose.ui.graphics.Color(intent.getIntExtra("accent",0xffd2b6ff.toInt()))
+                androidx.compose.material3.MaterialTheme(colorScheme=androidx.compose.material3.darkColorScheme(primary=accent)){
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.ui.graphics.Color.White){
+                    if(screen!=null)EclipseControls(screen,intent.getStringExtra("title").orEmpty(),site.label,accent,
+                        pages.size>1,::send,{finish()},::restorePage,{fallbacks=pages.size;load((index+1)%pages.size)},
+                        ::pip,interval,{interval=it;rest.choose(it,clock.watched)},remoteKey)
+                    else CinemaLoading(intent.getStringExtra("title").orEmpty(),accent,{finish()},::restorePage,film?.backdrop.orEmpty().ifBlank{film?.poster.orEmpty()})
+                    }
+                }
+            }
+        }
+        root.addView(cinema,FrameLayout.LayoutParams(-1,-1))
+        setContentView(root)
+        load((state?.getInt("index")?:0).coerceIn(pages.indices))
+    }
+    override fun onSaveInstanceState(out:Bundle){out.putInt("index",index);super.onSaveInstanceState(out)}
+    private fun pauseBrowser(){
+        if(paused)return
+        paused=true;generation++
+        if(controls?.playing==true)send("pause")
+        if(::root.isInitialized){root.removeCallbacks(poll);root.removeCallbacks(waiting)}
+        persist();clock.reset()
+        browser?.onPause()
+    }
+    override fun onPause(){
+        if(isTv){Link.player=null;Now15.label=""} else {Mirror.command=null;if(Mirror.live)Mirror.stop(this)}
+        // Android pauses the Activity when entering PiP. Keep the WebView
+        // and progress sampling active while its window remains visible.
+        if(!pip&&(android.os.Build.VERSION.SDK_INT<26||!isInPictureInPictureMode))pauseBrowser()
+        super.onPause()
+    }
+    override fun onStop(){
+        pauseBrowser()
+        super.onStop()
+    }
+    private var remoteKey by mutableIntStateOf(0)
+    private fun remote(k:String){
+        remoteKey++
+        val s=controls
+        when(k){
+            "back"->finish()
+            "source"->{if(pages.size>1){fallbacks=pages.size;load((index+1)%pages.size)}}
+            "toggle","ok"->if(s!=null&&!original)send("toggle") else{
+                browser?.dispatchKeyEvent(android.view.KeyEvent(0,23))
+                browser?.dispatchKeyEvent(android.view.KeyEvent(1,23))
+            }
+            "left","right"->if(s!=null)send("seek",(s.pos+if(k=="left")-10000 else 10000).coerceIn(0,s.duration))
+            "louder","quieter"->volume18(this,k)
+            "subs"->if(s!=null){
+                val i=s.menus.indexOfFirst{it.label=="Субтитры"}
+                val q=s.menus.getOrNull(i)
+                if(q!=null&&q.titles.isNotEmpty()){
+                    val n=(q.current+1)%q.titles.size
+                    send("track",n,i);message("Субтитры · "+q.titles[n])
+                }else message("Субтитры недоступны")
+            }
+            "quality"->if(s!=null){
+                val i=s.menus.indexOfFirst{it.label=="Качество"}
+                if(i>=0&&s.menus[i].titles.isNotEmpty()){
+                    val q=s.menus[i]
+                    val n=(q.current+1)%q.titles.size
+                    send("track",n,i);message("Качество · "+q.titles[n])
+                }else message((if(s.height>0)"Сейчас "+s.height+"p. "else "")+"Сайт не передал варианты качества")
+            }
+            "audio"->if(s!=null){
+                val i=s.menus.indexOfFirst{it.label=="Звук"}
+                if(i>=0&&s.menus[i].titles.isNotEmpty()){
+                    val m=s.menus[i];val n=(m.current+1)%m.titles.size
+                    send("track",n,i);message(m.titles[n])
+                }else message("У этой версии нет выбора звука")
+            }
+        }
+    }
+    private fun tvMenu(){
+        val s=controls?:return
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        rows.add("Качество   ·   "+(if(s.height>0)"${s.height}p" else "Авто") to {
+            val index=s.menus.indexOfFirst{it.label=="Качество"}
+            if(index<0)remote("quality")else{
+                val q=s.menus[index]
+                android.app.AlertDialog.Builder(this).setTitle("Качество").setSingleChoiceItems(q.titles.toTypedArray(),q.current){d,i->send("track",i,index);d.dismiss()}.show()
+            }
+        })
+        for((i,m) in s.menus.withIndex())if(m.label!="Качество")rows.add(m.label+"   ·   "+m.caption() to {
+            android.app.AlertDialog.Builder(this).setTitle(m.label).setSingleChoiceItems(m.titles.toTypedArray(),m.current){d,n->send("track",n,i);d.dismiss()}.show()
+        })
+        rows.add("Сначала" to {send("seek",0)})
+        rows.add("Плеер сайта" to {restorePage()})
+        if(pages.size>1)rows.add("Другой источник" to {remote("source")})
+        android.app.AlertDialog.Builder(this).setTitle("ECLIPSE    /    Конец в "+clockAt(System.currentTimeMillis()+((s.duration-s.pos)/s.rate.coerceAtLeast(.5f)).toLong()))
+            .setItems(rows.map{it.first}.toTypedArray()){_,n->rows[n].second()}.show()
+    }
+    override fun dispatchKeyEvent(e:android.view.KeyEvent):Boolean{
+        if(isTv&&pages.isNotEmpty()){
+            val key=when(e.keyCode){
+                82->"quality"
+                166,167->"source"
+                85,126,127->"toggle"
+                23,66->if(controls!=null&&!original)"toggle" else ""
+                21,22->if(controls!=null&&!original)if(e.keyCode==21)"left" else "right" else ""
+                19->if(controls!=null&&!original)"menu" else ""
+                20->if(controls!=null&&!original)"source" else ""
+                else->""
+            }
+            if(key.isNotBlank()){
+                if(e.action==0&&(e.repeatCount==0||key in listOf("left","right"))){
+                    if((e.keyCode==82||key=="menu")&&controls!=null)tvMenu() else remote(key)
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+    override fun onResume(){
+        if(!isTv&&intent.getBooleanExtra("mirror14",false)){
+            intent.removeExtra("mirror14")
+            window.decorView.postDelayed({if(!isFinishing&&!isDestroyed&&hasWindowFocus())Mirror.show(this)},700)
+        }
+        
+        if(isTv)Link.player=::remote else Mirror.command=::remote
+        super.onResume()
+        if(!paused)return
+        paused=false
+        val web=browser?:return
+        web.onResume()
+        root.removeCallbacks(waiting)
+        if(!opened&&!failed)root.postDelayed(waiting,21000)
+        root.postDelayed(poll,500)
+    }
+    override fun onDestroy(){
+        rest.close()
+        if(::root.isInitialized)root.removeCallbacks(giveUp)
+        if(::root.isInitialized){root.removeCallbacks(waiting);root.removeCallbacks(poll)}
+        closeFull()
+        val web=browser;browser=null
+        web?.let{it.stopLoading();holder.removeView(it);it.destroy()}
+        super.onDestroy()
+    }
+
+    @Deprecated("Compatibility with Activity and ComponentActivity")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        if(requestCode==1401)Mirror.grant(this,resultCode,data)else super.onActivityResult(requestCode,resultCode,data)
+    }
+    @Deprecated("Compatibility with Activity and ComponentActivity")
+    override fun onRequestPermissionsResult(code:Int,permissions:Array<String>,results:IntArray){
+        if(code==1402)Mirror.permission(this)else super.onRequestPermissionsResult(code,permissions,results)
+    }
+}
