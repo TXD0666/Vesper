@@ -1,0 +1,146 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+package io.vesper.cinema
+import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.*
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.*
+import org.robolectric.annotation.*
+import org.robolectric.shadows.ShadowDialog
+import java.util.concurrent.TimeUnit
+
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w810dp-h960dp-port-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+class DeviceSmokePatch:DialogTestBase(){
+    @Test fun allType(){
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().use{ctrl->
+            val context=ctrl.get()
+            context.setContent{
+                MaterialTheme(colorScheme=darkColorScheme()){
+                    Column(Modifier.fillMaxSize().background(Color.Black).padding(10.dp)){
+                        signs191.values.chunked(3).forEach{items->
+                            Row(Modifier.height(94.dp)){
+                                items.forEach{item->
+                                    Box(Modifier.width(258.dp).height(94.dp),contentAlignment=Alignment.Center){
+                                        Icon(painterResource(item),null,Modifier.size(212.dp,90.dp),tint=Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            idle()
+            val b=snap(context.window.decorView,"genres191")
+            signs191.keys.forEachIndexed{i,name->
+                val x=10+i%3*258;val y=10+i/3*94
+                Assert.assertTrue(name,bright(b,x,y,x+258,y+94)>100)
+            }
+        }
+    }
+    @Test @Config(qualifiers="w800dp-h360dp-land-mdpi")
+    fun prepare(){
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().use{ctrl->
+            ctrl.get().setContent{
+                MaterialTheme(colorScheme=darkColorScheme()){
+                    CinemaLoading("Спасти рядового Райана",champagne19,{},{},step="Источник   ·   Соединение 1 из 3")
+                }
+            }
+            idle()
+            snap(ctrl.get().window.decorView,"start191")
+        }
+    }
+    @Test @Config(qualifiers="w392dp-h849dp-port-mdpi")
+    fun taste(){
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().use{ctrl->
+            val store=EclipsePrefs(ctrl.get())
+            ctrl.get().setContent{
+                MaterialTheme(colorScheme=darkColorScheme()){
+                    Column(Modifier.fillMaxSize().background(Color.Black).padding(16.dp)){
+                        GenreRail18("Вестерн"){}
+                        TastePanel191(store,false)
+                    }
+                }
+            }
+            idle()
+            val b=snap(ctrl.get().window.decorView,"taste191")
+            Assert.assertTrue("Visible switch labels",bright(b,18,202,296,344)>550)
+        }
+    }
+}
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w392dp-h849dp-port-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+class DeviceSmokePatchQuality:DialogTestBase(){
+    @Test @Config(qualifiers="w800dp-h360dp-land-mdpi")
+    fun quality(){
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().use{ctrl->
+            var hit=-1
+            val v=ctrl.get().window.decorView
+            ctrl.get().setContent{
+                MaterialTheme(colorScheme=darkColorScheme()){
+                    Box(Modifier.fillMaxSize().background(Color.Black)){
+                        EclipseControls(CinemaState(945000L,8420000L,height=720,width=1280,ready=true,menus=listOf(ControlList("Качество",listOf("Авто","480p","720p","1080p"),2),ControlList("Звук",listOf("Русский","English"),0))),"Пример","Тест",lavender,true,{event,value,_->if(event=="track")hit=value.toInt()},{},{},{},{},0,{})
+                    }
+                }
+            }
+            idle()
+            ctrl.windowFocusChanged(true)
+            idle()
+            snap(v,"player191")
+            fun compose(view:View):RootForTest?{
+                if(view is RootForTest)return view
+                if(view is ViewGroup)for(i in 0 until view.childCount)compose(view.getChildAt(i))?.let{return it}
+                return null
+            }
+            fun open(n:SemanticsNode):Boolean{
+                val text=n.config.getOrNull(SemanticsProperties.Text)
+                if(text?.any{it.text.startsWith("Качество")}==true&&n.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()==true)return true
+                return n.children.any{open(it)}
+            }
+            Assert.assertTrue("Open quality",open(compose(v)!!.semanticsOwner.rootSemanticsNode))
+            val root=compose(v)!!
+            repeat(8){
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                Thread.sleep(35)
+                idle()
+                root.measureAndLayoutForTest()
+                v.draw(Canvas())
+            }
+            fun description(n:SemanticsNode):String{
+                return n.config.getOrNull(SemanticsProperties.Text)?.joinToString().orEmpty()+n.children.joinToString{description(it)}
+            }
+            val visible=description(root.semanticsOwner.rootSemanticsNode)
+            Assert.assertTrue("Visible controls: "+visible,visible.contains("1080p")&&visible.contains("720p")&&visible.contains("480p"))
+            val b=snap(v,"quality191")
+            fun select(n:SemanticsNode):Boolean{
+                val text=n.config.getOrNull(SemanticsProperties.Text)
+                if(text?.any{it.text=="1080p"}==true&&n.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()==true)return true
+                return n.children.any{select(it)}
+            }
+            Assert.assertTrue(select(root.semanticsOwner.rootSemanticsNode))
+            Assert.assertEquals(3,hit)
+        }
+    }
+}
