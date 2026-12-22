@@ -1,0 +1,36 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VESPER · Link</title>
+<style>
+*{box-sizing:border-box}body{max-width:480px;margin:auto;background:radial-gradient(ellipse at 50% 0,#2a183e,transparent 380px),#050507;color:white;font:16px system-ui;padding:28px 18px 70px}
+h1{font-size:14px;letter-spacing:5px;color:#d9beff}p{color:#d0ccdb}button,input,a,label{background:#17141e;border:1px solid #43384f;border-radius:22px;padding:14px 10px;color:white;font:inherit;min-width:0;text-align:center;text-decoration:none}
+button:active{background:#653da2}button.hot,a{background:#dac3ff;color:black;font-weight:bold}a,label{display:block;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}section{margin:18px 0}input{width:100%}#pair button{width:100%;margin-bottom:10px}#msg{color:#d6b7ff;min-height:20px}small{color:#bbb2c8}button{touch-action:manipulation}
+</style><h1>VESPER　/　LINK</h1><h2 id="title">Соединяемся…</h2><div id="pair"></div>
+<section id="remote" hidden><form><input id="query" placeholder="Поиск на ТВ" maxlength="90" type="search"></form>
+<div class="grid"><button data-c="home">Главная</button><button data-c="up">▲</button><button data-c="back">Назад</button>
+<button data-c="left">◀</button><button data-c="ok" class="hot">OK</button><button data-c="right">▶</button>
+<button data-c="audio">Звук</button><button data-c="down">▼</button><button data-c="source">Источник</button>
+<button data-c="left">−10 с</button><button data-c="toggle" class="hot">▶ Ⅱ</button><button data-c="right">+10 с</button></div>
+<button data-c="quality">Качество видео</button><details><summary>Отчёт PULSE</summary><pre style="white-space:pre-wrap" id="pulse"></pre></details><a id="connect">Связать с приложением VESPER</a></section>
+<section id="update" hidden><label>Передать обновление APK<input id="file" type="file" accept=".apk" hidden></label><small>Потребуется подтверждение на устройстве. Передача идёт внутри домашней сети.</small></section>
+<p id="msg"></p><script>
+const el=id=>document.getElementById(id), key=location.hash.slice(1);let round="",active=true;
+async function api(op,extra={},file=null){
+ try{
+ const r=await fetch(file?"/install":"/control",{method:"POST",headers:{"X-Vesper":key},body:file||JSON.stringify({op,...extra})});
+ if(!r.ok)throw Error();
+ const v=await r.json();
+ if(file){el("msg").textContent=v.message;return}
+ el("pulse").textContent=v.report||"Запусти диагностику в настройках ТВ";el("remote").hidden=!(v.owner&&v.tv);el("update").hidden=!v.owner;
+ el("connect").href="vesper://link/"+location.host+":"+key;
+ el("title").textContent=v.owner?(v.tv?"Пульт телевизора":"Обновление VESPER"):"DUEL · Голосование";
+ const box=el("pair");box.replaceChildren();round=v.round;
+ if(v.pair.length===2){
+ v.pair.forEach((name,i)=>{const b=document.createElement("button");b.textContent=name+"  ·  "+v.counts[i];b.onclick=()=>api("vote",{round,side:i});box.appendChild(b)})
+ }else if(!v.owner)box.textContent="Ждём начала дуэли на телевизоре";
+ }catch{el("msg").textContent="Связь потеряна. Проверь Wi-Fi и открой QR-код снова."}
+}
+document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>api(b.dataset.c));
+document.forms[0].onsubmit=e=>{e.preventDefault();api("search",{q:el("query").value})};
+el("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;el("msg").textContent="Передача…";await api("",{},f);e.target.value=""};
+api("state");setInterval(()=>{if(!document.hidden)api("state")},2200)
+</script></html>
