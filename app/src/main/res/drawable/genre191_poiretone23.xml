@@ -1,0 +1,5 @@
+<!-- VESPER / Нуар. Lettering set with Poiret One (OFL). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="144dp" android:height="60dp" android:viewportWidth="288" android:viewportHeight="120">
+    <path android:fillColor="#ffffff" android:pathData="M38.5 39.1H40.6V65.1H74.5V39.1H76.7V84H74.5V66.9H40.6V84H38.5ZM139.3 39.1 114.5 84H112.1L118 73.2L98.3 39.1H100.7L119.3 71.1L136.9 39.1ZM207.2 84H204.9L195.5 66.9H169.3L160.1 84H157.8L182.5 38ZM194.7 65.1 182.3 42.3 170.2 65.1ZM230.9 39.1H233.1Q240.9 39.1 245.2 42.8Q249.5 46.6 249.5 52.9Q249.5 57.2 247.4 60.6Q245.3 64 241.7 65.8Q238.1 67.6 233.6 67.6H233.1V84H230.9ZM233.7 65.9Q239.7 65.9 243.6 62.5Q247.4 59.1 247.4 53Q247.4 47.1 243.8 44Q240.2 40.8 233.6 40.8H233.1V65.9Z"/>
+    <path android:fillColor="#ffffff" android:fillAlpha="0.82" android:pathData="M28 87L237 15L246 15L32 88ZM28 93L244 19L250 19L28 94Z"/>
+</vector>
