@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-feature android:name="android.hardware.microphone" android:required="false"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+<uses-feature android:name="android.software.leanback" android:required="false"/>
+<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+<uses-feature android:name="android.hardware.faketouch" android:required="false"/>
+<uses-permission android:name="android.permission.CAMERA"/>
+<uses-feature android:name="android.hardware.camera" android:required="false"/>
+<uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+<uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+<application android:banner="@drawable/tv_banner">
+<activity android:name=".RelayScreen" android:exported="false" android:screenOrientation="landscape"/>
+<activity android:name=".EventHorizon" android:exported="false" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation|keyboard"/>
+<service android:name=".FileRelayService" android:exported="false" android:foregroundServiceType="dataSync"/>
+<service android:name=".RelayService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
+        <activity android:name=".NocturneActivity" android:theme="@style/Launch19" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:exported="true"/>
+        <activity-alias android:name=".MainActivity" android:banner="@drawable/tv_banner" android:icon="@drawable/ic_vesper" android:targetActivity=".NocturneActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
+        </activity-alias>
+<activity android:name=".PairActivity" android:exported="true">
+<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="vesper" android:host="link"/></intent-filter>
+</activity></application></manifest>
