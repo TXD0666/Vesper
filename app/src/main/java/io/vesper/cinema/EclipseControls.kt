@@ -90,7 +90,8 @@ internal fun displayTime(ms:Long):String{
 @Composable internal fun EclipseControls(
     state:CinemaState,title:String,site:String,accent:Color,next:Boolean,
     send:(String,Number,Int)->Unit,back:()->Unit,original:()->Unit,switch:()->Unit,
-    pip:()->Unit,intermission:Int,onIntermission:(Int)->Unit,remoteKey:Int=0,waitingQuality:String="",deckKeys:DeckKeys21?=null, tvOverride:Boolean?=null,serial22:Boolean=false
+    pip:()->Unit,intermission:Int,onIntermission:(Int)->Unit,remoteKey:Int=0,waitingQuality:String="",deckKeys:DeckKeys21?=null, tvOverride:Boolean?=null,serial22:Boolean=false,
+    playbackOverlay:(@Composable (Boolean)->Unit)?=null
 ){
     val now by rememberUpdatedState(state)
     val context=LocalContext.current as android.app.Activity
@@ -196,6 +197,7 @@ internal fun displayTime(ms:Long):String{
                 }
             }
         }
+        if(!locked&&menu.isEmpty()&&preview==null&&!boost)playbackOverlay?.invoke(visible)
         val bubble=when{boost->"Ускорение  ×2";preview!=null->displayTime(preview?:0);else->tip}
         if(bubble.isNotEmpty())Text(bubble,Modifier.align(Alignment.TopCenter).padding(top=62.dp).background(Color.Black.copy(.86f),CircleShape).padding(12.dp),color=accent)
         if(menu.isNotEmpty()){

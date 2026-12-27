@@ -319,7 +319,7 @@ import kotlin.math.*
     var prefs by remember{mutableStateOf(NexusPrefs.read(c))}
     LaunchedEffect(Unit){focus.acquire13()}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(26.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Title13("VESPER TV    /    0.22.1    EPISODE")
+        Title13("VESPER TV    /    0.22.2    EPISODE")
         Chip13("PULSE   /   Диагностика сети, кодеков и всех источников",Modifier.focusRequester(focus)){scope.launch{report="Проверяем…";report=runCatching{diagnose13(c)}.getOrDefault("Ошибка подключения")}}
         if(report!="")Text(report,color=soft13,fontSize=14.sp)
         ResetGuide18()

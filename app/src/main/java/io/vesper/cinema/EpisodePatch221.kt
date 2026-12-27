@@ -38,3 +38,10 @@ internal data class IntroCheck221(val position:Long,val at:Long,val rate:Float){
 }
 internal fun autoIntro221(enabled:Boolean,kind:String,playing:Boolean,used:Boolean)=
     enabled&&playing&&!used&&kind=="intro"
+
+internal fun skipTitle222(kind:String)=when(kind){
+    "intro"->"Пропустить интро"
+    "recap"->"Пропустить повтор"
+    "credits"->"Пропустить титры"
+    else->""
+}

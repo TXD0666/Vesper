@@ -52,6 +52,14 @@ class EpisodePatch221Test {
         assertFalse(p.accept(second,frame.copy(pos=82000L)))
         assertFalse(p.accept(second,frame.copy(pos=82500L,duration=3697200)))
     }
+    @Test fun creditsRemainManual(){
+        assertEquals("Пропустить титры",skipTitle222("credits"))
+        assertEquals("Пропустить повтор",skipTitle222("recap"))
+        assertEquals("Пропустить интро",skipTitle222("intro"))
+        assertEquals("",skipTitle222("unknown"))
+        assertFalse(autoIntro221(true,"credits",true,false))
+        assertFalse(autoIntro221(false,"credits",true,false))
+    }
     @Test fun introCheck(){
         val sent=IntroCheck221(51000,700,2f)
         assertEquals(JumpStatus221.WAIT,sent.read(53000,1700))

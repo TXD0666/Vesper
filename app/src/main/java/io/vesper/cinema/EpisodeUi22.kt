@@ -159,16 +159,20 @@ import kotlinx.coroutines.*
     if(open)EpisodeSheet22(movie,rows,null,current,{open=false},{open=false;play(it)})
 }
 
-@Composable internal fun EpisodeOverlay22(next:Part22?,seconds:Int,skip:String,cancel:()->Unit,advance:()->Unit,jump:()->Unit){
-    Box(Modifier.fillMaxSize().displayCutoutPadding().padding(18.dp),contentAlignment=Alignment.BottomEnd){
+@Composable internal fun EpisodeOverlay22(next:Part22?,seconds:Int,skip:String,cancel:()->Unit,advance:()->Unit,jump:()->Unit,controlsShown:Boolean=false){
+    val title=skipTitle222(skip)
+    if(next==null&&title.isEmpty())return
+    Box(Modifier.fillMaxSize().displayCutoutPadding().padding(18.dp)
+        .padding(bottom=if(controlsShown)88.dp else 0.dp),contentAlignment=Alignment.BottomEnd){
         if(next!=null)Column(Modifier.widthIn(max=352.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xF5101012)).padding(14.dp),
             verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(skip=="credits")Chip22(title,act=jump)
             Text(next.label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=17.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Chip22("Смотреть через $seconds с",true,act=advance)
                 Chip22("Отмена",act=cancel)
             }
-        }else if(skip.isNotBlank())Chip22(if(skip=="recap")"Пропустить повтор" else "Пропустить интро",act=jump)
+        }else if(title.isNotEmpty())Chip22(title,act=jump)
     }
 }
 

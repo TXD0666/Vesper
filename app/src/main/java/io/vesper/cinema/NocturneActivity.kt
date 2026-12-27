@@ -812,7 +812,7 @@ class NocturneActivity:ComponentActivity(){
  if(collection19.isBlank()&&(more||fetchError))item{OutlinedButton(onClick={if(fetchError)pageRetry++ else page++},enabled=!fetching,modifier=Modifier.fillMaxWidth()){Text(if(fetching)"Загружаем…" else if(fetchError)"Повторить" else "Загрузить ещё")}}
  }
  else->LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
- item{Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={tab=2}){Icon(Icons.Default.ArrowBack,"Моё")};Section("Настройки")};Text("VESPER   /   0.22.1   EPISODE",color=MaterialTheme.colorScheme.primary)}
+ item{Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={tab=2}){Icon(Icons.Default.ArrowBack,"Моё")};Section("Настройки")};Text("VESPER   /   0.22.2   EPISODE",color=MaterialTheme.colorScheme.primary)}
  item{ResetGuide18()}
  item{TrinityPanel(false)}
  item{TunnelPanel()}

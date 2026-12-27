@@ -5,6 +5,74 @@
     const active=el=>/(^|\s)(active|selected|current)([_\s-]|$)/i.test(el.className||'') ||
         el.getAttribute('aria-selected')==='true';
     const safe=el=>el && !el.disabled && !el.form && !el.closest('a,form,nav,[disabled],[aria-disabled=true]');
+    function checkSkip(v,creditsOnly){
+        if(!v||prefs.jump22||v.ended||v.seeking||!isFinite(v.duration)||v.duration<=0)return;
+        // Only use the current chapter or an explicit player action. Never guess the credits from time remaining.
+        const norm=x=>String(x||'').replace(/[\u200B-\u200F\uFE0E\uFE0F\uFEFF]/g,'').trim()
+            .replace(/\s+/g,' ').replace(/[\s▶►⏭❯»›|▏▐]+$/u,'').trim();
+        const kind=x=>/^(?:skip (?:(?:end|closing|final) )?credits|skip outro|пропустить (?:титры|(?:конечные|финальные|заключительные) титры|эндинг|аутро))$/i.test(x)?'credits':
+            creditsOnly?'':/^(?:skip (?:intro|opening)|пропустить (?:интро|вступление|заставку|опенинг))$/i.test(x)?'intro':
+            /^(?:skip (?:recap|previously)|пропустить (?:повтор|предыдущие события|краткое содержание|пересказ))$/i.test(x)?'recap':'';
+        const offer=(title,type,perform)=>{
+            state.skip22=title;state.skipKind221=type;
+            if(prefs.skip22===title&&(!prefs.skipKind221||prefs.skipKind221===type)){
+                state.skipFrom221=Math.round(v.currentTime*1000);perform();state.skipSent221=true;
+            }
+        };
+        // A marked post-credits scene can start before the end of the credits cue.
+        let scene=Infinity,credits=null;
+        const tracks=Array.from(v.textTracks||[]).filter(t=>t.kind==='chapters');
+        for(const track of tracks){
+            for(const cue of Array.from(track.activeCues||[])){
+                const label=norm(cue.text),to=cue.endTime;
+                if(!Number.isFinite(to)||to<=v.currentTime||to>v.duration||cue.startTime>v.currentTime)continue;
+                if(/^(?:(?:(?:end|closing|final) )?credits|outro|ending|(?:(?:финальные|конечные|заключительные) )?титры|эндинг|аутро)$/i.test(label)){
+                    if(to-v.currentTime<=1800&&(!credits||to<credits.to))credits={label,to};
+                    continue;
+                }
+                if(creditsOnly||to-v.currentTime>=480||to>=v.duration-10)continue;
+                const type=/^(intro|opening|интро|заставка|вступление|опенинг)$/i.test(label)?'intro':
+                    /^(recap|previously|в предыдущих сериях)$/i.test(label)?'recap':'';
+                if(type){offer(label,type,()=>{v.currentTime=to});return}
+            }
+        }
+        const sceneTime=()=>{
+            for(const track of tracks)for(const cue of Array.from(track.cues||[])){
+                if(!/^(?:(?:mid|post|after)[ -]?credits?(?: scene)?|(?:сцена|эпизод) (?:после|среди|во время) титров)$/i.test(norm(cue.text)))continue;
+                if(cue.startTime<=v.currentTime&&cue.endTime>v.currentTime)return -1;
+                if(cue.startTime>v.currentTime&&cue.startTime<v.duration)scene=Math.min(scene,cue.startTime);
+            }
+            return scene;
+        };
+        if(credits){
+            const to=Math.min(credits.to,sceneTime());
+            if(to>v.currentTime)offer(credits.label,'credits',()=>{v.currentTime=to});
+            return;
+        }
+        const buttons=all(doc,'button').concat(all(doc,'[role="button"],[class*="skip" i],[class*="intro" i],[class*="credits" i],[aria-label],[title]'));
+        for(const btn of buttons){
+            if(!safe(btn)||!btn.offsetWidth||!btn.offsetHeight||btn.closest('[hidden],[aria-hidden=true]')||
+                btn.querySelector?.('a,form,iframe,input')||typeof btn.click!=='function')continue;
+            const labels=[text(btn),btn.getAttribute('aria-label'),btn.getAttribute('title')].map(norm);
+            const label=labels.find(t=>kind(t));
+            if(!label)continue;
+            const w=doc.defaultView;
+            if(w&&w.getComputedStyle){
+                const css=w.getComputedStyle(btn);
+                if(css.visibility!=='visible'||css.pointerEvents==='none'||css.opacity==='0')continue;
+                const rect=btn.getBoundingClientRect();
+                if(rect.right<=0||rect.bottom<=0||rect.left>=w.innerWidth||rect.top>=w.innerHeight)continue;
+            }
+            const type=kind(label);
+            if(type==='credits'&&sceneTime()<0)return;
+            offer(label,type,()=>{if(type==='credits'&&Number.isFinite(scene))v.currentTime=scene;else btn.click()});
+            break;
+        }
+    }
+    if(prefs.serial===false){
+        if(prefs.credits222)checkSkip(all(doc,'video').find(o=>isFinite(o.duration)&&o.duration>900&&o.duration<=43200),true);
+        return;
+    }
     const match=(str,season)=>{
         const m=str.match(season?/^(?:(\d{1,3})\s*(?:сезон|season)|(?:сезон|season)\s*(\d{1,3}))(?=$|[ .:–-])/i:
             /^(?:(\d{1,4})\s*(?:серия|episode)|(?:серия|episode)\s*(\d{1,4}))(?=$|[ .:–-])/i);
@@ -77,49 +145,7 @@
     if(season&&episode){state.season=season;state.episode=episode}
     if(back)state.nested22=true;
     const v=all(doc,'video').find(o=>o.offsetWidth>100&&o.duration>120)||doc.querySelector('video');
-    if(v&&!prefs.jump22){
-        // Only a current chapter or an explicit player action. Never estimate the length of an intro.
-        const norm=x=>String(x||'').replace(/[\u200B-\u200F\uFEFF]/g,'').trim()
-            .replace(/\s+/g,' ').replace(/\s*[▶►⏭❯»›|]+\s*$/u,'').trim();
-        const kind=x=>/^(?:skip (?:intro|opening)|пропустить (?:интро|вступление|заставку|опенинг))$/i.test(x)?'intro':
-            /^(?:skip (?:recap|previously)|пропустить (?:повтор|предыдущие события|краткое содержание|пересказ))$/i.test(x)?'recap':'';
-        const offer=(title,type,perform)=>{
-            state.skip22=title;state.skipKind221=type;
-            if(prefs.skip22===title&&(!prefs.skipKind221||prefs.skipKind221===type)){
-                state.skipFrom221=Math.round(v.currentTime*1000);perform();state.skipSent221=true;
-            }
-        };
-        for(const track of Array.from(v.textTracks||[])){
-            if(track.kind!=='chapters'||!track.activeCues)continue;
-            for(const cue of Array.from(track.activeCues)){
-                const label=norm(cue.text),to=cue.endTime;
-                const type=/^(intro|opening|интро|заставка|вступление|опенинг)$/i.test(label)?'intro':
-                    /^(recap|previously|в предыдущих сериях)$/i.test(label)?'recap':'';
-                if(type&&to>v.currentTime&&to-v.currentTime<480&&to<v.duration-10){
-                    offer(label,type,()=>{v.currentTime=to});break;
-                }
-            }
-            if(state.skip22)break;
-        }
-        if(!state.skip22){
-            const buttons=all(doc,'button').concat(all(doc,'[role="button"],[class*="skip" i],[class*="intro" i]'));
-            for(const btn of buttons){
-                if(!safe(btn)||!btn.offsetWidth||!btn.offsetHeight||btn.closest('[hidden],[aria-hidden=true]')||
-                    btn.querySelector?.('a,form,iframe,input')||typeof btn.click!=='function')continue;
-                const labels=[text(btn),btn.getAttribute('aria-label'),btn.getAttribute('title')].map(norm);
-                const label=labels.find(t=>kind(t));
-                if(!label)continue;
-                const w=doc.defaultView;
-                if(w&&w.getComputedStyle){
-                    const css=w.getComputedStyle(btn);
-                    if(css.visibility!=='visible'||css.pointerEvents==='none'||css.opacity==='0')continue;
-                    const rect=btn.getBoundingClientRect();
-                    if(rect.right<=0||rect.bottom<=0||rect.left>=w.innerWidth||rect.top>=w.innerHeight)continue;
-                }
-                offer(label,kind(label),()=>btn.click());break;
-            }
-        }
-    }
+    checkSkip(v,false);
     const t=prefs.jump22;
     if(!t||!t.season||!t.episode)return;
     const s=t.season,e=t.episode;

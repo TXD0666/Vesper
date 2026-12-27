@@ -136,3 +136,76 @@ console.log("EPISODE: selects, playlist, carousel, disabled items, marker and in
  assert(step(jump(1,2)).matched22)
 }
 console.log("EPISODE 0.22.1: intro, recap, rejected controls, stale frame and single retry passed")
+
+{
+ const btn={...safe,offsetWidth:168,offsetHeight:32,textContent:'Пропустить титры ▶|',clicked:0,
+   click(){this.clicked++;v.currentTime=2510}}
+ const {step,v,doc}=make({button:[btn]})
+ const action={skip22:'Пропустить титры',skipKind221:'credits'}
+ v.currentTime=2290
+ const found=step()
+ assert.equal(found.skipKind221,'credits')
+ assert.equal(found.skip22,action.skip22)
+ assert.equal(btn.clicked,0)
+ assert(!step({...action,skipKind221:'intro'}).skipSent221)
+ assert(!step({...action,jump22:{season:1,episode:2,id:4}}).skipSent221)
+ assert(step(action).skipSent221)
+ assert.equal(v.currentTime,2510)
+ assert.equal(btn.clicked,1)
+ for(const label of ['Пропустить титры ⏭️','Пропустить  ТИТРЫ','Пропустить финальные титры','Skip credits','Skip end credits','Skip outro']){
+   btn.textContent=label
+   assert.equal(step().skipKind221,'credits')
+ }
+ for(const label of ['Титры','Пропустить рекламу','Пропустить титры и перейти на сайт','Skip opening credits','Next episode']){
+   btn.textContent=label
+   assert(!step({skip22:label}).skipSent221)
+ }
+ btn.textContent=''
+ btn.getAttribute=k=>k==='aria-label'?'Пропустить титры':null
+ assert.equal(step().skipKind221,'credits')
+ for(const prop of [{disabled:true},{form:{}},{offsetWidth:0},{closest:()=>({})}]){
+   const b=make({button:[{...btn,...prop}]})
+   assert(!b.step(action).skipSent221)
+ }
+ v.seeking=true
+ assert(!step(action).skipSent221)
+ v.seeking=false
+ const box={querySelector:()=>frame,querySelectorAll:()=>[frame]}
+ const frame={offsetWidth:800,offsetHeight:400,contentDocument:doc}
+ const probe=vm.runInNewContext(read('theater').replace('/*episode22*/',read('episode22')+'(doc,prefs,state);'),{document:{querySelector:()=>box}})
+ const movie={serial:false,credits222:true}
+ v.currentTime=2320
+ assert.equal(probe(movie).skipKind221,'credits')
+ assert(!probe({serial:false}).skipKind221)
+ assert(probe({...movie,...action}).skipSent221)
+ assert.equal(btn.clicked,2)
+ btn.textContent='Пропустить интро'
+ btn.getAttribute=()=>null
+ assert(!probe(movie).skipKind221)
+}
+{
+ const cue={text:'Финальные титры',startTime:2400,endTime:2600}
+ const scene={text:'Сцена после титров',startTime:2530,endTime:2600}
+ const {step,v}=make({})
+ v.currentTime=2440
+ v.textTracks=[{kind:'chapters',activeCues:[cue],cues:[cue,scene]}]
+ const request={skip22:cue.text,skipKind221:'credits'}
+ assert.equal(step().skipKind221,'credits')
+ assert.equal(v.currentTime,2440)
+ assert(step(request).skipSent221)
+ assert.equal(v.currentTime,2530)
+ assert(!step(request).skipSent221)
+ v.currentTime=2440
+ v.textTracks[0].cues=[cue]
+ assert(step(request).skipSent221)
+ assert.equal(v.currentTime,2600)
+ v.currentTime=2440
+ cue.endTime=2700
+ assert(!step(request).skipSent221)
+ cue.endTime=2596
+ assert(step(request).skipSent221)
+ assert.equal(v.currentTime,2596)
+ v.textTracks=[]
+ assert(!step(request).skipSent221)
+}
+console.log("EPISODE 0.22.2: credits in films and episodes, post-credit scenes, stale and unsafe controls passed")

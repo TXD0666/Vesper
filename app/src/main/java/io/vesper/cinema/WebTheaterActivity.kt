@@ -126,13 +126,16 @@ class WebTheaterActivity:ComponentActivity(){
         skipKind221="";skipLabel221="";skip22="";intro221=null;autoUsed221=false
     }
     private fun requestSkip221(){
-        if(intro221!=null||skipLabel221.isBlank()||switching221||failed||!managed221)return
+        if(intro221!=null||skip22.isNotBlank()||skipLabel221.isBlank()||switching221||failed||original||pip)return
+        if(!isSerial22&&skipKind221!="credits")return
         skip22=skipLabel221
-        autoUsed221=true
+        if(skipKind221=="intro")autoUsed221=true
     }
     private fun introState221(result:org.json.JSONObject){
         skipLabel221=result.optString("skip22").take(50)
-        skipKind221=result.optString("skipKind221").takeIf{it=="intro"||it=="recap"}.orEmpty()
+        skipKind221=result.optString("skipKind221").takeIf{
+            skipTitle222(it).isNotBlank()&&(isSerial22||it=="credits")
+        }.orEmpty()
         if(result.optBoolean("skipSent221")){
             intro221=IntroCheck221(result.optLong("skipFrom221"),now221,controls?.rate?:1f)
         }
@@ -143,7 +146,7 @@ class WebTheaterActivity:ComponentActivity(){
                 JumpStatus221.UNCHANGED->{intro221=null;toast22("Источник не подтвердил перемотку");return}
             }
         }
-        if(!sheet22&&!pip&&autoIntro221(prefs22.getBoolean("skipIntro221",false),skipKind221,
+        if(managed221&&!sheet22&&!pip&&autoIntro221(prefs22.getBoolean("skipIntro221",false),skipKind221,
                 result.optBoolean("playing")&&!result.optBoolean("restored"),autoUsed221))requestSkip221()
     }
     private fun rememberTracks221(){
@@ -570,17 +573,18 @@ class WebTheaterActivity:ComponentActivity(){
                 .put("season",if(early&&!seasonAttempted)f?.webSeason?:0 else 0)
                 .put("episode",if(early&&!episodeAttempted)f?.webEpisode?:0 else 0)
                 .put("duration",f?.duration?:0L)
-                .put("serial",f?.kind=="Сериал")
+                .put("serial",f?.kind=="Сериал").put("credits222",!original)
                 .put("savedSeason",f?.webSeason?:0).put("savedEpisode",f?.webEpisode?:0)
                 .put("resume",if(reopening!=null)0L else if(!restored&&f!=null&&resumeEligible(f.position,f.duration)&&
                     (!intent.getBooleanExtra("restart",false)||session!=null||generation>1))f.position else 0L)
             if(isSerial22&&!original){
                 prefs.put("season",0).put("episode",0)
                 target22?.let{prefs.put("jump22",org.json.JSONObject().put("id",order).put("season",it.season).put("episode",it.number))}
-                if(skip22.isNotBlank()){
+            }
+            if(!original&&skip22.isNotBlank()){
+                if(!switching221&&skip22==skipLabel221&&skipKind221.isNotBlank())
                     prefs.put("skip22",skip22).put("skipKind221",skipKind221)
-                    skip22=""
-                }
+                skip22=""
             }
             view.evaluateJavascript(probe+"("+prefs.toString()+")"){value->
                 if(view!==browser||generation!=epoch||paused||failed)return@evaluateJavascript
@@ -613,7 +617,7 @@ class WebTheaterActivity:ComponentActivity(){
                             if(view===browser&&epoch==generation&&!failed)root.postDelayed(this,350L)
                             return@evaluateJavascript
                         }
-                    }
+                    }else if(!original)introState221(result)
                     val state=PlaybackSample.read(result)
                     if(state!=null||ticks>=4)centered=true
                     // For a provider with its own UI, opt into our controls only after
@@ -882,13 +886,17 @@ class WebTheaterActivity:ComponentActivity(){
                             if(browser!=null)({restorePage()}) else null,{finish()})
                     }else if(screen!=null)EclipseControls(screen,intent.getStringExtra("title").orEmpty()+label,site.label,accent,
                         pages.size>1,::send,{finish()},::restorePage,{pickSite21()},
-                        ::pip,interval,{interval=it;rest.choose(it,clock.watched)},remoteKey,pending191?.wanted.orEmpty(),deck21,serial22=isSerial22)
+                        ::pip,interval,{interval=it;rest.choose(it,clock.watched)},remoteKey,pending191?.wanted.orEmpty(),deck21,serial22=isSerial22,
+                        playbackOverlay={shown->
+                            if(!sheet22&&!pip&&!original&&!switching221&&problem221.isEmpty()){
+                                EpisodeOverlay22(next22,seconds22,if(intro221==null)skipKind221 else "",::cancel22,
+                                    {next22?.let(::choose22)},::requestSkip221,shown)
+                            }
+                        })
                     else CinemaLoading(intent.getStringExtra("title").orEmpty(),accent,{finish()},::restorePage,film?.backdrop.orEmpty().ifBlank{film?.poster.orEmpty()},stage191)
                     if(isSerial22&&entry!=null&&screen!=null&&!switching221&&problem221.isEmpty()){
                         if(sheet22)EpisodeSheet22(entry,rows,grid22,grid22?.now,{sheet22=false},::choose22,sleeper22,
                             {sleeper22=!sleeper22;sheet22=false},{sheet22=false;restorePage()})
-                        else EpisodeOverlay22(next22,seconds22,if(intro221==null)skipKind221 else "",::cancel22,
-                            {next22?.let(::choose22)},::requestSkip221)
                     }
                     }
                 }
@@ -984,9 +992,11 @@ class WebTheaterActivity:ComponentActivity(){
                 captions191();d.dismiss()
             }.show()
         })
-        if(isSerial22){
-            rows.add(0,"Серии" to {sheet22=true})
-            if(skipKind221.isNotEmpty())rows.add(0,(if(skipKind221=="recap")"Пропустить повтор" else "Пропустить интро") to ::requestSkip221)
+        if(isSerial22)rows.add(0,"Серии" to {sheet22=true})
+        val skipTitle=skipTitle222(skipKind221)
+        if(skipTitle.isNotEmpty()&&intro221==null){
+            val expected=skipLabel221
+            rows.add(0,skipTitle to {if(skipLabel221==expected)requestSkip221()})
         }
         rows.add("Сначала" to {send("seek",0)})
         rows.add("Плеер сайта" to {restorePage()})

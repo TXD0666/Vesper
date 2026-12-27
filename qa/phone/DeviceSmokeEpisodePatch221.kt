@@ -63,6 +63,24 @@ class DeviceSmokeEpisodePatch221:DialogTestBase(){
             Assert.assertEquals(1,count)
         }
     }
+    @Test fun creditsDoNotChooseNextEpisode(){
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().use{ctrl->
+            var count=0
+            var next=0
+            val v=ctrl.get().window.decorView
+            ctrl.get().setContent{
+                MaterialTheme(colorScheme=darkColorScheme()){
+                    EpisodeOverlay22(Part22(1,2),8,"credits",{},{next++},{count++},true)
+                }
+            }
+            idle()
+            Assert.assertTrue(click(root(v)!!.semanticsOwner.rootSemanticsNode,"Пропустить титры"))
+            Assert.assertEquals(1,count)
+            Assert.assertEquals(0,next)
+            Assert.assertTrue(click(root(v)!!.semanticsOwner.rootSemanticsNode,"Смотреть через 8 с"))
+            Assert.assertEquals(1,next)
+        }
+    }
     @Test fun endOfSeasonWithBackup(){
         val pages=arrayListOf(WebProvider.LORD,WebProvider.MEDIA,WebProvider.LA).map{it.base+"/1-orbit.html"}
         val f=Film(title="Орбита",year="2023",kind="Сериал",url=pages[0])

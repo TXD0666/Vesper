@@ -7,7 +7,8 @@ on:
         description: Publish a signed release in this private repository
         default: false
   push:
-    branches: [main, eclipse-reborn]
+    branches: [main, eclipse-reborn, 'release/episode-0.22.2']
+    paths-ignore: ['.github/workflows/publish-0222.yml']
 concurrency:
   group: vesper-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -17,7 +18,9 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,7 +30,7 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -n 1); fi
           test -x "$SDKMANAGER"
-          (yes || true) | "$SDKMANAGER" --licenses >/dev/null
+          yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -45,8 +48,20 @@ jobs:
 
       - name: Check player menus and browser remote
         run: node qa/check.js
-      - name: Build universal APK
-        run: gradle --no-daemon :app:testPhoneDebugUnitTest :app:assemblePhoneRelease
+      - name: Test release and build the unsigned universal APK
+        run: gradle --no-daemon --max-workers=2 :app:testPhoneReleaseUnitTest :app:assemblePhoneRelease
+      - name: Verify the episode and credits controls with Robolectric
+        run: |
+          gradle --no-daemon --max-workers=2 -I qa/screens.init.gradle :app:testPhoneDebugUnitTest --tests '*DeviceSmokeEpisodePatch221*'
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for kind, required in [('Release','creditsRemainManual'),('Debug','creditsDoNotChooseNextEpisode')]:
+              suites = [ET.parse(p).getroot() for p in glob.glob('app/build/test-results/testPhone'+kind+'UnitTest/*.xml')]
+              assert suites and all(int(s.get('failures'))==int(s.get('errors'))==0 for s in suites)
+              passed = [c.get('name') for s in suites for c in s.findall('testcase') if c.find('skipped') is None]
+              assert required in passed, required
+              print(kind,len(passed),'passed,',sum(int(s.get('skipped')) for s in suites),'skipped')
+          PY
       - name: Prepare signed assets
         env:
           VESPER_KS_B64: ${{ secrets.VESPER_KS_B64 }}
@@ -57,32 +72,35 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          if [ -n "$VESPER_KS_B64" ]; then
-            KEYSTORE="$(mktemp)"
-            trap 'rm -f "$KEYSTORE"' EXIT
-            printf %s "$VESPER_KS_B64" | base64 --decode > "$KEYSTORE"
-          fi
-          for flavor in phone; do
-            file="app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
-            info=$("$tools/aapt" dump badging "$file" | sed -n '1p')
-            code=$(echo "$info" | cut -d"'" -f4)
-            version=$(echo "$info" | cut -d"'" -f6)
-            prefix=VESPER
-            if [ -z "$VESPER_KS_B64" ]; then prefix=TEST-$prefix; fi
-            asset="dist/$prefix-$version-$code.apk"
-            cp "$file" "$asset"
-            if [ -n "$VESPER_KS_B64" ]; then
-              "$tools/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$VESPER_KS_ALIAS" --ks-pass env:VESPER_KS_PASSWORD --key-pass env:VESPER_KEY_PASSWORD "$asset"
-            fi
-            "$tools/apksigner" verify --verbose --print-certs "$asset"
-          done
-          sha256sum dist/*.apk
-          if [[ "$GITHUB_REF" == refs/tags/vesper-v* || "${{ inputs.publish }}" == "true" ]]; then
-            test -n "$VESPER_KS_B64"
-            for asset in dist/*.apk; do
-              "$tools/apksigner" verify --print-certs "$asset" | grep -F 'certificate SHA-256 digest: 5a82fdda6aff0d75f94f527c2d739d673b97f23418f53f97ec3ebdb32f9a59aa'
+          test -n "$VESPER_KS_B64" && test -n "$VESPER_KS_ALIAS" && test -n "$VESPER_KS_PASSWORD" && test -n "$VESPER_KEY_PASSWORD" || { echo "::error::Release signing credentials are unavailable"; exit 1; }
+          KEYSTORE="$(mktemp)"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf %s "$VESPER_KS_B64" | base64 --decode > "$KEYSTORE"
+          file="app/build/outputs/apk/phone/release/app-phone-release-unsigned.apk"
+          test -f "$file"
+          info=$("$tools/aapt" dump badging "$file" | sed -n '1p')
+          code=$(echo "$info" | cut -d"'" -f4)
+          version=$(echo "$info" | cut -d"'" -f6)
+          if [[ "$GITHUB_REF" == "refs/heads/release/episode-0.22.2" ]]; then
+            test "$GITHUB_REPOSITORY_ID" = 1497633667
+            test "$code" = 28
+            test "$version" = 0.22.2
+            [[ "$info" == "package: name='io.vesper.cinema' "* ]]
+            "$tools/aapt" dump xmltree "$file" AndroidManifest.xml | grep -F 'android.intent.category.LEANBACK_LAUNCHER' >/dev/null
+            unzip -tq "$file"
+            for abi in armeabi-v7a arm64-v8a; do
+              unzip -p "$file" lib/$abi/libobsidian_engine.so | cmp - app/src/main/jniLibs/$abi/libobsidian_engine.so
+            done
+            for src in app/src/main/assets/*.js; do
+              unzip -p "$file" "assets/$(basename "$src")" | cmp - "$src"
             done
           fi
+          asset="dist/VESPER-$version-$code.apk"
+          "$tools/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$VESPER_KS_ALIAS" --ks-pass env:VESPER_KS_PASSWORD --key-pass env:VESPER_KEY_PASSWORD --out "$asset" "$file"
+          digest=$("$tools/apksigner" verify --verbose --print-certs "$asset" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+          test "$digest" = "5a82fdda6aff0d75f94f527c2d739d673b97f23418f53f97ec3ebdb32f9a59aa"
+          "$tools/zipalign" -c -P 16 4 "$asset"
+          sha256sum "$asset"
       - uses: actions/upload-artifact@v4
         with:
           name: VESPER-APK

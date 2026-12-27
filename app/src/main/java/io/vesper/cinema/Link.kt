@@ -240,7 +240,7 @@ internal object Link{
         val replyData=game.json().put("owner",owner).put("tv",c.isTv)
         if(owner)replyData.put("report",Pulse.report).put("ready",ScreenServer.launch!=null).put("network",NetworkStatus.describe(c)).put("relay",true).put("relayClock",1)
         if(owner&&secure!=null&&player!=null)replyData.put("now",Now15.label)
-        if(owner)replyData.put("version","0.22.1").put("code",27).put("device",android.os.Build.MODEL)
+        if(owner)replyData.put("version","0.22.2").put("code",28).put("device",android.os.Build.MODEL)
         respond(replyData)
     }
     fun paired(c:Context)=c.getSharedPreferences("core13",0).getString("paired","").orEmpty()

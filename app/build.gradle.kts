@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
  namespace = "io.vesper.cinema"
  compileSdk = 35
- defaultConfig { applicationId = "io.vesper.cinema"; minSdk = 24; targetSdk = 34; versionCode = 27; versionName = "0.22.1" }
+ defaultConfig { applicationId = "io.vesper.cinema"; minSdk = 24; targetSdk = 34; versionCode = 28; versionName = "0.22.2" }
  flavorDimensions += "screen"
  productFlavors {
     create("phone") { dimension = "screen" }
@@ -14,7 +14,8 @@ android {
  buildTypes {
     getByName("release") {
         isMinifyEnabled=false
-        signingConfig = signingConfigs.getByName("debug")
+        // Release artifacts are signed separately with the original VESPER certificate.
+        signingConfig = null
     }
  }
  buildToolsVersion = "35.0.0"

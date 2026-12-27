@@ -32,7 +32,7 @@
         if (prefs.voice === 'Red Head Sound') return /red\s*head\s*sound|^rhs$/.test(tag);
         return tag.indexOf(prefs.voice.toLowerCase()) === 0 && !/укр/.test(tag);
     }
-    if(prefs.serial)try{
+    if(prefs.serial||prefs.credits222)try{
         /*episode22*/
     }catch(_){}
     var media = Array.from(doc.querySelectorAll('video')).find(function (v) {

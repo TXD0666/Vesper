@@ -499,7 +499,7 @@ class PlayerActivity:ComponentActivity(){
  }
  private fun heightKey()=if(isTv)"height.tv" else if(getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered)"height.metered" else "height.wifi"
  private fun openPlayer(){val f=film?:return;if(player!=null||!::surface.isInitialized)return;prepared=false
- val http=DefaultHttpDataSource.Factory().setUserAgent("VESPER/0.22.1").setConnectTimeoutMs(8000).setReadTimeoutMs(10000).setAllowCrossProtocolRedirects(false)
+ val http=DefaultHttpDataSource.Factory().setUserAgent("VESPER/0.22.2").setConnectTimeoutMs(8000).setReadTimeoutMs(10000).setAllowCrossProtocolRedirects(false)
  val source=incoming
  val factory:androidx.media3.datasource.DataSource.Factory=if(source==null)DefaultDataSource.Factory(this,http)
     else androidx.media3.datasource.DataSource.Factory{RemoteFile(source)}
