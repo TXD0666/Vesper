@@ -2,9 +2,9 @@
 
 Домашний кинотеатр для телефона, планшета и Android TV. Я собрал три интерфейса в одном приложении. Выбирайте кино по настроению, устраивайте турниры и управляйте телевизором с телефона.
 
-**0.22.2 · EPISODE** — один APK для телефона, планшета и Android TV.
+**0.22.2 · EPISODE** — версия этой ветки. Один APK для телефона, планшета и Android TV.
 
-[Скачать VESPER 0.22.2](https://github.com/TXD0666/Vesper/releases/download/vesper-v0.22.2/VESPER-0.22.2-28.apk) · [Исходники](https://github.com/TXD0666/Vesper/releases/download/vesper-v0.22.2/VESPER-0.22.2-source.zip) · [История обновлений](CHANGELOG.md)
+[Последний подписанный выпуск и исходники](https://github.com/TXD0666/Vesper/releases/latest) · [История обновлений](CHANGELOG.md)
 
 **Пропустить титры.** Когда источник показывает такую кнопку или размечает титры отдельной главой, ECLIPSE предлагает перемотку в фильмах и сериалах. На телефоне и планшете нажмите «Пропустить титры» справа внизу. На Android TV нажмите стрелку вверх на пульте при закрытой панели и выберите «Пропустить титры». Если начало сцены после титров указано отдельной меткой, перемотка остановится на ней.
 
@@ -194,6 +194,8 @@ gradle testPhoneDebugUnitTest assemblePhoneRelease
 node qa/check.js
 gradle -I qa/screens.init.gradle testPhoneDebugUnitTest --tests '*DeviceSmoke*' --tests '*TvSmoke.openHome' --tests '*StreamCheck*'
 ```
+
+Для проверки перемотки в Chrome запустите `node qa/credits222.js` с установленными Chrome и ChromeDriver. Тест использует локальную запись тишины и метки глав.
 
 Сетевые тесты включаются `VESPER_LIVE_TESTS=1`, выборка из 30 фильмов — дополнительно `VESPER_SAMPLE_201=1`. Для локальных тестовых данных задайте `VESPER_SNAPSHOTS` и `VESPER_WEB_FIXTURES`. UI-тесты используют Robolectric API 35. Проверку MediaProjection, аппаратных кодеков, фактического звука и обновления на конкретном ТВ выполняйте на физических устройствах.
 

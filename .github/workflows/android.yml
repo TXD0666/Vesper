@@ -8,7 +8,15 @@ on:
         default: false
   push:
     branches: [main, eclipse-reborn, 'release/episode-0.22.2']
-    paths-ignore: ['.github/workflows/publish-0222.yml']
+    paths:
+      - 'app/**'
+      - 'obsidian-engine/**'
+      - 'qa/phone/**'
+      - 'qa/tv/**'
+      - 'qa/screens.init.gradle'
+      - '*.gradle.kts'
+      - '*.sh'
+      - 'gradle.properties'
 concurrency:
   group: vesper-apk-${{ github.ref }}
   cancel-in-progress: true

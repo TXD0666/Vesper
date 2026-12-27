@@ -14,3 +14,5 @@ jobs:
         with:
           persist-credentials: false
       - run: node qa/check.js
+      - name: Check credits in Chrome with a local synthetic timeline
+        run: node qa/credits222.js
