@@ -30,7 +30,7 @@ object CinemaCatalog {
       val uri=java.net.URI(current)
       require(uri.scheme=="https"&&uri.host==host&&uri.port in listOf(-1,443)&&uri.userInfo==null){"host changed"}
    }
-   val c=(URL(current).openConnection() as HttpURLConnection).apply{instanceFollowRedirects=false;connectTimeout=3800;readTimeout=5200;setRequestProperty("User-Agent","VESPER/0.22.2 (https://github.com/TXD0666/Vesper)");setRequestProperty("Accept-Encoding","identity");if(range)setRequestProperty("Range","bytes=0-4095");if(token.isNotBlank()&&URL(current).host=="api.themoviedb.org")setRequestProperty("Authorization","Bearer "+token)}
+   val c=(URL(current).openConnection() as HttpURLConnection).apply{instanceFollowRedirects=false;connectTimeout=3800;readTimeout=5200;setRequestProperty("User-Agent","VESPER/0.23.0 (https://github.com/TXD0666/Vesper)");setRequestProperty("Accept-Encoding","identity");if(range)setRequestProperty("Range","bytes=0-4095");if(token.isNotBlank()&&URL(current).host=="api.themoviedb.org")setRequestProperty("Authorization","Bearer "+token)}
    try{val code=c.responseCode
     if(code in 300..399&&code!=304){val next=c.getHeaderField("Location")?:error("Redirect without location");current=URL(URL(current),next).toString();c.disconnect();require(valid(current)){"HTTPS redirect required"}}
     else return c

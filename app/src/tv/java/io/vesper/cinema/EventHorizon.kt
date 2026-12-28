@@ -44,6 +44,7 @@ import coil.compose.AsyncImage
 import kotlin.math.*
 
 class EventHorizon:ComponentActivity(){
+ override fun onUserInteraction(){super.onUserInteraction();Continuum23.pulse(this)}
     private var tick by mutableIntStateOf(0)
     private var last=android.os.SystemClock.elapsedRealtime()
     private var ambient by mutableStateOf(false)

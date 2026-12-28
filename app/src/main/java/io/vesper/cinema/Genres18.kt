@@ -82,7 +82,7 @@ internal val CinemaEntry.domestic18 get()=id.startsWith("mos-")||country.lowerca
 }
 @Composable internal fun GenreRail18(value:String,choose:(String)->Unit){
     val tv=LocalContext.current.isTv
-    val animate=Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current)
+    val animate=Continuum23.moving&&!Continuum23.reduced&&Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current)
     val rows=remember{(listOf("","Аниме","Боевик","Фантастика","Детектив","Фэнтези","Ужасы")+genreNames.values).distinct()}
     val state=rememberLazyListState(initialFirstVisibleItemIndex=rows.indexOf(value).coerceAtLeast(0))
     LaunchedEffect(value){

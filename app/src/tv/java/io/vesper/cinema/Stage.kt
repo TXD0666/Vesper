@@ -68,12 +68,13 @@ internal val soft13=Color(0xffcac7d3)
 @Composable internal fun Title13(t:String){Text(t,fontSize=23.sp,lineHeight=27.sp,fontWeight=FontWeight.ExtraBold)}
 @Composable internal fun MovieTile(e:CinemaEntry,m:Modifier=Modifier,select:()->Unit){
     var focus by remember{mutableStateOf(false)}
-    Column(m.onFocusChanged{focus=it.isFocused}.clip(RoundedCornerShape(12.dp))
+    val zoom=animateFloatAsState(if(focus&&!Continuum23.reduced)1.035f else 1f,tween(140),label="poster focus")
+    Column(m.graphicsLayer{scaleX=zoom.value;scaleY=zoom.value}.onFocusChanged{focus=it.isFocused}.clip(RoundedCornerShape(12.dp))
         .background(if(focus)Prism.current else ink13).clickable(onClick=select).padding(4.dp)){
         val ctx=LocalContext.current
         val urls=remember(e){listOf(e.poster,e.backdrop).distinct().filter{it.startsWith("https://")}}
         var index by remember(e){mutableIntStateOf(0)}
-        val req=remember(urls,index){urls.getOrNull(index)?.let{coil.request.ImageRequest.Builder(ctx).data(it).size(420,610).build()}}
+        val req=remember(urls,index){urls.getOrNull(index)?.let{poster23(ctx,it,true)}}
         Box(Modifier.fillMaxWidth().aspectRatio(.70f).clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(listOf(Color(0xff141728),Color(0xff30243d)))),contentAlignment=Alignment.Center){
             Text(e.title,Modifier.padding(10.dp),textAlign=TextAlign.Center,maxLines=4,fontSize=16.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
             if(req!=null)AsyncImage(req,e.title,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,onError={if(index<urls.size)index++})
@@ -89,7 +90,9 @@ internal val soft13=Color(0xffcac7d3)
     if(rows.isEmpty())return
     Column(Modifier.fillMaxWidth().padding(top=14.dp)){
         Title13(title)
-        LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=8.dp)){
+        val list23=androidx.compose.foundation.lazy.rememberLazyListState()
+        Warm23(list23,rows,tv=true)
+        LazyRow(state=list23,horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=8.dp)){
             items(rows.size){val e=rows[it];MovieTile(e,Modifier.width(140.dp)){select(e)}}
         }
     }

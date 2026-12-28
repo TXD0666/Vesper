@@ -1,5 +1,7 @@
 package io.vesper.cinema
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import android.app.AlertDialog
 import android.app.PictureInPictureParams
@@ -35,6 +37,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 @androidx.media3.common.util.UnstableApi
 class PlayerActivity:ComponentActivity(){
+ override fun onUserInteraction(){super.onUserInteraction();Continuum23.pulse(this)}
  private var incoming:FileSession?=null
  private lateinit var library:Library
  private lateinit var surface:PlayerView
@@ -94,14 +97,44 @@ class PlayerActivity:ComponentActivity(){
  private var scene21 by mutableStateOf(CinemaState())
  private var scrub21 by mutableStateOf<Long?>(null)
  private var activeMenu:Dialog?=null
- private val hideControls=Runnable{if(::controls.isInitialized&&player?.isPlaying==true&&activeMenu==null&&scrub21==null){keys21.close();controls.visibility=View.GONE}}
- private val uiTick=object:Runnable{override fun run(){refreshControls();if(player!=null)handler.postDelayed(this,350)}}
+ private fun fade23(){
+    keys21.close()
+    controls.animate().cancel()
+    if(!motionAllowed(this)||Continuum23.reduced){controls.visibility=View.GONE;return}
+    controls.animate().alpha(0f).setDuration(155).withEndAction{controls.visibility=View.GONE;controls.alpha=1f}.start()
+ }
+ private val hideControls=Runnable{if(::controls.isInitialized&&player?.isPlaying==true&&activeMenu==null&&scrub21==null)fade23()}
+ private val uiTick=object:Runnable{override fun run(){
+    if(player==null)return
+    val shown=controls.visibility==View.VISIBLE
+    if(shown)refreshControls()
+    handler.postDelayed(this,if(shown)250 else 1000)
+ }}
  private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
  private fun glass()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xEE101010.toInt(),0xEE000000.toInt())).apply{cornerRadius=dp(32).toFloat();setStroke(dp(1),0x55FFFFFF)}
  private val handler=Handler(Looper.getMainLooper())
  private val timeout=Runnable { val p=player; if(p!=null&&p.playbackState==Player.STATE_BUFFERING){if(prepared)position=p.currentPosition.coerceAtLeast(0);p.stop();fallbackOrError("Источник не ответил вовремя")} }
  private fun showFailure(message:String){handler.removeCallbacks(loadMessage);handler.removeCallbacks(timeout);val host=Uri.parse(currentUrl).host.orEmpty();errorText.text=message+"\n"+host+"\n"+NetworkStatus.describe(this)+"\nНажми для повтора";errorText.isClickable=true;errorText.visibility=View.VISIBLE}
- private val tick=object:Runnable{override fun run(){save();if(player!=null)handler.postDelayed(this,5000)}}
+ private var preparedNext23:Film?=null
+ private val tick=object:Runnable{override fun run(){
+    save()
+    val p=player?:return
+    val current=film
+    if(p.isPlaying&&p.duration-p.currentPosition in 8000L..55000L&&current!=null&&
+        preparedNext23==null&&options.getBoolean("next",false)&&local22.size>1){
+        preparedNext23=nextLocal22(current,local22,true)
+        val address=preparedNext23?.url.orEmpty()
+        if(address.startsWith("content://")&&!Continuum23.lowRam){
+            val uri=Uri.parse(address)
+            if(uri.authority=="media"||uri.authority=="com.android.externalstorage.documents"){
+                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO){
+                    runCatching{contentResolver.openInputStream(uri)?.use{it.read(ByteArray(128*1024))}}
+                }
+            }
+        }
+    }
+    handler.postDelayed(this,5000)
+ }}
  override fun onCreate(state:Bundle?){
  super.onCreate(state);library=Library(this);incoming=FileReceiver.session?.takeIf{isTv&&it.film.id==intent.getStringExtra("incoming")}
  film=incoming?.film?:intent.getStringExtra("id")?.let(library::get);val f=film
@@ -290,9 +323,16 @@ class PlayerActivity:ComponentActivity(){
     handler.removeCallbacks(unconfirmed20)
  }
 
- private fun showControls(){if(locked)return;if(!::controls.isInitialized)return;if(Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode)return;controls.visibility=View.VISIBLE;handler.removeCallbacks(hideControls);handler.postDelayed(hideControls,4000)}
+ private fun showControls(){if(locked)return;if(!::controls.isInitialized)return;if(Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode)return;controls.animate().cancel()
+    if(controls.visibility!=View.VISIBLE){
+        refreshControls()
+        controls.visibility=View.VISIBLE
+        controls.alpha=if(motionAllowed(this)&&!Continuum23.reduced)0f else 1f
+    }
+    if(controls.alpha<1f)controls.animate().alpha(1f).setDuration(125).start()
+    handler.removeCallbacks(hideControls);handler.postDelayed(hideControls,4000)}
  private var locked=false
- private fun toggleControls(){if(controls.visibility==View.VISIBLE){handler.removeCallbacks(hideControls);controls.visibility=View.GONE}else showControls()}
+ private fun toggleControls(){if(controls.visibility==View.VISIBLE){handler.removeCallbacks(hideControls);fade23()}else showControls()}
  private fun menu(title:String,choices:List<Pair<String,()->Unit>>){activeMenu?.dismiss();handler.removeCallbacks(hideControls);val d=Dialog(this);activeMenu=d
  val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=glass();setPadding(dp(18),dp(12),dp(18),dp(12))}
  body.addView(TextView(this).apply{text=title;textSize=20f;setTextColor(Color.WHITE);setPadding(dp(8),dp(6),0,dp(8))})
@@ -387,7 +427,15 @@ class PlayerActivity:ComponentActivity(){
  }
  private val options by lazy{getSharedPreferences("player_options",0)}
  private var retryCount=0
- private val reconnect=Runnable{if(player?.playerError!=null)retry()}
+ private fun resume23(){
+    val p=player?:return
+    if(p.playerError?.errorCode !in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT))return
+    handler.removeCallbacks(reconnect)
+    if(position>0L&&!p.isCurrentMediaItemLive)p.seekTo(position)
+    p.prepare()
+ }
+ private val reconnect=Runnable{resume23()}
+ private val route23 by lazy{Recovery23(this){resume23()}}
  private var normalSpeed:Float?=null
  private fun restoreSpeed(){normalSpeed?.let{player?.setPlaybackSpeed(it)};normalSpeed=null}
  private var sleepAt=0L
@@ -432,7 +480,7 @@ class PlayerActivity:ComponentActivity(){
  }
  private fun nextEpisode(current:Film){
     if(!options.getBoolean("next",false))return
-    queued=nextLocal22(current,local22,true)?:return
+    queued=preparedNext23?:nextLocal22(current,local22,true)?:return
     seconds=10
     advance.run()
  }
@@ -475,7 +523,7 @@ class PlayerActivity:ComponentActivity(){
     "Скорость" to {menu("Скорость",listOf(.5f,.75f,1f,1.25f,1.5f,2f).map{s->"${s}×" to {player?.setPlaybackSpeed(s);Unit}})},"Масштаб" to {surface.resizeMode=if(surface.resizeMode==AspectRatioFrameLayout.RESIZE_MODE_FIT)AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT},"Внешний плеер" to {openExternal()},"Картинка в картинке" to {if(Build.VERSION.SDK_INT>=26&&packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))runCatching{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}}))}
  @Suppress("DEPRECATION") private fun immersive(){window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION}
  override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)immersive()}
- override fun onStart(){super.onStart();openPlayer()}
+ override fun onStart(){super.onStart();if(currentUrl.startsWith("https://"))route23.start();openPlayer()}
  private fun cast14(){
     val f=film?:return
     if(!canSendFile(f.url)||currentUrl!=f.url){Mirror.show(this);return}
@@ -499,14 +547,18 @@ class PlayerActivity:ComponentActivity(){
  }
  private fun heightKey()=if(isTv)"height.tv" else if(getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered)"height.metered" else "height.wifi"
  private fun openPlayer(){val f=film?:return;if(player!=null||!::surface.isInitialized)return;prepared=false
- val http=DefaultHttpDataSource.Factory().setUserAgent("VESPER/0.22.2").setConnectTimeoutMs(8000).setReadTimeoutMs(10000).setAllowCrossProtocolRedirects(false)
+ val http=DefaultHttpDataSource.Factory().setUserAgent("VESPER/0.23.0").setConnectTimeoutMs(8000).setReadTimeoutMs(10000).setAllowCrossProtocolRedirects(false)
  val source=incoming
  val factory:androidx.media3.datasource.DataSource.Factory=if(source==null)DefaultDataSource.Factory(this,http)
     else androidx.media3.datasource.DataSource.Factory{RemoteFile(source)}
- val buffer=androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(16000,60000,1200,3200).build()
+ val profile=bufferProfile23(currentUrl)
+ val buffer=androidx.media3.exoplayer.DefaultLoadControl.Builder()
+    .setBufferDurationsMs(profile.min,profile.max,profile.start,profile.resume).build()
  val renderers=androidx.media3.exoplayer.DefaultRenderersFactory(this).setEnableDecoderFallback(true)
  rendered20=false
- val p=ExoPlayer.Builder(this,renderers).setLoadControl(buffer).setMediaSourceFactory(DefaultMediaSourceFactory(factory)).build();player=p;surface.player=p;errorText.visibility=View.GONE;errorText.text="Подключаем видео…";errorText.isClickable=false
+ val p=ExoPlayer.Builder(this,renderers).setLoadControl(buffer).setMediaSourceFactory(DefaultMediaSourceFactory(factory)).build();player=p;surface.player=p
+ p.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+ errorText.visibility=View.GONE;errorText.text="Подключаем видео…";errorText.isClickable=false
  val cap=options.getInt(heightKey(),if(isTv)0 else if(heightKey()=="height.metered")720 else 1080)
  if(cap>0)p.trackSelectionParameters=p.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE,cap).build()
  options.getString("audio","")?.takeIf{it.isNotBlank()}?.let{lang->
@@ -525,7 +577,7 @@ class PlayerActivity:ComponentActivity(){
  override fun onIsPlayingChanged(isPlaying:Boolean){logWatch(isPlaying);refreshControls();if(isPlaying){window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);showControls()}}
  override fun onPlayerError(error:PlaybackException){
  if(prepared)position=p.currentPosition.coerceAtLeast(0)
- if(alternates.isEmpty()&&retryCount<2&&error.errorCode in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)){
+ if(retryCount<(if(alternates.isEmpty())2 else 1)&&error.errorCode in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)){
     handler.removeCallbacks(timeout)
     retryCount++
     errorText.text="Восстанавливаем соединение · $retryCount/2"
@@ -589,7 +641,7 @@ class PlayerActivity:ComponentActivity(){
     return super.dispatchKeyEvent(e)
  }
  override fun onPause(){if(isTv){Link.player=null;Now15.label=""} else {Mirror.command=null;if(Mirror.live)Mirror.stop(this)};save();super.onPause()}
- override fun onStop(){clearTarget20();restoreSpeed();cancelNext();handler.removeCallbacks(reconnect);handler.removeCallbacks(timeout);handler.removeCallbacks(tick);handler.removeCallbacks(uiTick);handler.removeCallbacks(hideControls);activeMenu?.dismiss();handler.removeCallbacks(loadMessage);save();logWatch(false);player?.let{playWhenReady=it.playWhenReady;surface.player=null;it.release()};player=null;super.onStop()}
+ override fun onStop(){route23.stop();if(::controls.isInitialized)controls.animate().cancel();clearTarget20();restoreSpeed();cancelNext();handler.removeCallbacks(reconnect);handler.removeCallbacks(timeout);handler.removeCallbacks(tick);handler.removeCallbacks(uiTick);handler.removeCallbacks(hideControls);activeMenu?.dismiss();handler.removeCallbacks(loadMessage);save();logWatch(false);player?.let{playWhenReady=it.playWhenReady;surface.player=null;it.release()};player=null;super.onStop()}
 
     @Deprecated("Compatibility with Activity and ComponentActivity")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){

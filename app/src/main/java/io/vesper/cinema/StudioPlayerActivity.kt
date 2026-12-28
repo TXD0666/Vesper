@@ -25,6 +25,7 @@ internal fun officialEmbed(url:String)=listOf(
 // The official frame stays in control. No JS bridge, media extraction or
 // fabricated native progress for visits to another player's page.
 class StudioPlayerActivity:Activity(){
+ override fun onUserInteraction(){super.onUserInteraction();Continuum23.pulse(this)}
     private var web:WebView?=null
     private var overlay:View?=null
     private var callback:WebChromeClient.CustomViewCallback?=null

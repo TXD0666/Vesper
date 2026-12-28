@@ -86,7 +86,7 @@ private val dim=Color(0xFFBBBBBF)
         Text("Отмечаем запуск, когда видео пошло. Некоторые плееры сайта не сообщают о воспроизведении.",fontSize=12.sp,color=dim,lineHeight=17.sp)
         val order=if(pending)WebProvider.entries.sortedByDescending{it.eclipse}
             else WebProvider.entries.sortedWith(compareByDescending<WebProvider>{it in opts.enabled}
-                .thenByDescending{checks[it]?.option!=null}.thenByDescending{site->checks[site]?.option?.let{Routes20.priority(net,it,opts.preferred,android.os.SystemClock.elapsedRealtime())}?:-40}
+                .thenByDescending{checks[it]?.option!=null}.thenByDescending{site->checks[site]?.option?.let{Routes20.priority(net,it,opts.preferred,probeClock23())}?:-40}
                 .thenByDescending{Routes20.rank(net,it.domain)}.thenByDescending{it.eclipse}
                 .thenBy{checks[it]?.elapsed?:Long.MAX_VALUE})
         for(p in order)key(p.key){

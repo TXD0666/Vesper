@@ -71,7 +71,8 @@ internal object Routes20 {
     }
     fun network(c:Context)=runCatching{
         val cm=c.getSystemService(ConnectivityManager::class.java)
-        val caps=cm.getNetworkCapabilities(cm.activeNetwork)
+        val connection=cm.activeNetwork
+        val caps=cm.getNetworkCapabilities(connection)
         when{
             caps==null->"offline"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)->"vpn"
@@ -79,16 +80,16 @@ internal object Routes20 {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)->"wired"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)->"wifi"
             else->"other"
-        }
+        }.let{if(connection==null||it=="offline")it else it+"-"+connection.networkHandle}
     }.getOrDefault("other")
     fun host(url:String)=Direct20.info(url)?.host?:runCatching{URI(url).host}.getOrNull().orEmpty()
-    @Synchronized fun event(net:String,host:String,ok:Boolean,now:Long=android.os.SystemClock.elapsedRealtime()){
+    @Synchronized fun event(net:String,host:String,ok:Boolean,now:Long=probeClock23()){
         if(host.isBlank()||net=="offline")return
         val key="$net|$host"
         val prev=recent[key]?.takeIf{now-it.at in 0..900000}
         recent[key]=Stat(now,if(ok)0 else (prev?.failures?:0)+1,ok)
     }
-    @Synchronized fun rank(net:String,host:String,now:Long=android.os.SystemClock.elapsedRealtime()):Int{
+    @Synchronized fun rank(net:String,host:String,now:Long=probeClock23()):Int{
         val stat=recent["$net|$host"]?:return 0
         val age=now-stat.at
         return when{
@@ -103,10 +104,10 @@ internal object Routes20 {
     private val launches=object:LinkedHashMap<String,Pair<Long,Boolean>>(40,.75f,true){
         override fun removeEldestEntry(e:MutableMap.MutableEntry<String,Pair<Long,Boolean>>?)=size>120
     }
-    @Synchronized fun observed(net:String,page:String,ok:Boolean,now:Long=android.os.SystemClock.elapsedRealtime()){
+    @Synchronized fun observed(net:String,page:String,ok:Boolean,now:Long=probeClock23()){
         if(net!="offline"&&WebProvider.entries.any{it.pageAllowed(page)})launches["$net|$page"]=now to ok
     }
-    @Synchronized fun played(net:String,page:String,now:Long=android.os.SystemClock.elapsedRealtime()):Boolean?{
+    @Synchronized fun played(net:String,page:String,now:Long=probeClock23()):Boolean?{
         val (at,ok)=launches["$net|$page"]?:return null
         return ok.takeIf{now-at in 0..(if(ok)900000L else 120000L)}
     }
@@ -126,7 +127,7 @@ internal object Routes20 {
     }
     fun web(c:Context,items:List<WebOption>,preferred:String):List<WebOption>{
         val net=network(c)
-        val now=android.os.SystemClock.elapsedRealtime()
+        val now=probeClock23()
         return items.sortedByDescending{
             val base=priority(net,it,preferred,now)
             if(base>=0&&it.hit.series&&it.hit.provider.key!=preferred)

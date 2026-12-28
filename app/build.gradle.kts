@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
  namespace = "io.vesper.cinema"
  compileSdk = 35
- defaultConfig { applicationId = "io.vesper.cinema"; minSdk = 24; targetSdk = 34; versionCode = 28; versionName = "0.22.2" }
+ defaultConfig { applicationId = "io.vesper.cinema"; minSdk = 24; targetSdk = 34; versionCode = 29; versionName = "0.23.0" }
  flavorDimensions += "screen"
  productFlavors {
     create("phone") { dimension = "screen" }

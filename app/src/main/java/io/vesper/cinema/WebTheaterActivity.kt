@@ -1,6 +1,8 @@
 package io.vesper.cinema
 
 import android.annotation.SuppressLint
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.*
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import android.content.Intent
@@ -20,6 +22,7 @@ import android.widget.*
  * copy a third-party player's tokens or expose a native JavaScript interface.
  */
 class WebTheaterActivity:ComponentActivity(){
+ override fun onUserInteraction(){super.onUserInteraction();Continuum23.pulse(this)}
     private var browser:WebView?=null
     private var floating:View?=null
     private var callback:WebChromeClient.CustomViewCallback?=null
@@ -104,7 +107,24 @@ class WebTheaterActivity:ComponentActivity(){
     private var intro221 by mutableStateOf<IntroCheck221?>(null)
     private var observed221:Part22?=null
     private val switching221 get()=target22!=null||proof221!=null
+    private val cadence23=Cadence23()
     private val managed221 get()=isSerial22&&!original
+    private var recoveryWindow23=0L
+    private val route23 by lazy{Recovery23(this){
+        recoveryWindow23=now221+30000
+        Routes20.resetNetwork()
+        if(controls?.error==2)recover23()
+    }}
+    private fun recover23():Boolean{
+        val state=latest?:return false
+        if(recoveryWindow23<now221||paused||failed||original||switching221||state.ended||
+            !resumeEligible(state.position,state.duration)||session==null)return false
+        recoveryWindow23=0
+        persist()
+        toast22("Сеть изменилась · восстанавливаем просмотр")
+        load(index)
+        return true
+    }
     private val now221 get()=android.os.SystemClock.elapsedRealtime()
     private var chosenVoice22=""
     private var chosenQuality22=""
@@ -174,7 +194,9 @@ class WebTheaterActivity:ComponentActivity(){
         manual18=false;retried18=false;stalled18=0
         stage191="Выбираем серию…"
         schedule221(13500L)
-        film=f.pick22(this,part)
+        val warm=readyMark23?.takeIf{it.part==part&&readyRevision23==Link.revision}
+        film=if(warm==null)f.pick22(this,part) else f.copy(webSeason=part.season,webEpisode=part.number,position=warm.resume,duration=warm.duration)
+        readyMark23=null;readyPart23=null
         target22=part;serialToken22++
         since22=android.os.SystemClock.elapsedRealtime()
         pending191=null;pendingVoice20=null
@@ -216,10 +238,26 @@ class WebTheaterActivity:ComponentActivity(){
         if(!switching221)introState221(result)
         return true
     }
+    private var readyPart23:Part22?=null
+    private var readyMark23:Mark22?=null
+    private var readyRevision23=-1
+    private fun prepare23(){
+        val f=film?:return
+        val part=grid22?.step(true,parts22)?:return
+        if(readyPart23==part)return
+        readyPart23=part;readyMark23=null
+        val revision=Link.revision
+        lifecycleScope.launch{
+            val mark=withContext(Dispatchers.IO){Memory22.read(this@WebTheaterActivity,f.entry()).firstOrNull{it.part==part}}
+            if(readyPart23==part&&revision==Link.revision){readyMark23=mark;readyRevision23=revision}
+        }
+        collectReserves()
+    }
     private fun end22(s:CinemaState){
         if(!managed221||switching221||sheet22||pip||paused||s.seeking||s.error!=0){next22=null;return}
         val part=grid22?.now?:run{next22=null;return}
         val left=s.duration-s.pos
+        if(left in 1000L..45000L&&s.playing&&!sleeper22&&prefs22.getBoolean("auto22",true))prepare23()
         if(left>12000){next22=null;cancelled22=null;return}
         val action=endAction22(s,sleeper22,part!=cancelled22&&prefs22.getBoolean("auto22",true))
         if(action==End22.WAIT){next22=null;return}
@@ -322,6 +360,7 @@ class WebTheaterActivity:ComponentActivity(){
             root.postDelayed(poll,500)
         }
         tryFrame191=false
+        Continuum23.video(this,0f)
         original=true
         root.removeCallbacks(giveUp)
         if(browser!=null&&!failed)send("close",0,0)
@@ -424,6 +463,7 @@ class WebTheaterActivity:ComponentActivity(){
                     if(reopening!=null)return@evaluateJavascript
                 }
             }
+            Continuum23.video(this,cadence23.sample(frame))
             val first22=controls==null
             controls=frame
             if(isSerial22){
@@ -490,6 +530,7 @@ class WebTheaterActivity:ComponentActivity(){
             val issue=watch191.check(frame,now)
             if(issue!=null){
                 watch191.reset()
+                if(frame.error in 0..2&&recover23())return@evaluateJavascript
                 if(managed221||canFallback())failure(issue)
                 else{restorePage();message(issue+" · Коснись для повтора")}
                 return@evaluateJavascript
@@ -727,6 +768,7 @@ class WebTheaterActivity:ComponentActivity(){
         root.removeCallbacks(deadline221)
         root.removeCallbacks(waiting)
         if(managed221&&!switching221&&!failed)rememberTracks221()
+        Continuum23.video(this,cadence23.sample(CinemaState()))
         problem221="";proof221=null;observed221=null;resetIntro221()
         deck21.close()
         qualityRestored=false;manual18=false;retried18=false;stalled18=0L
@@ -917,6 +959,7 @@ class WebTheaterActivity:ComponentActivity(){
         browser?.onPause()
     }
     override fun onPause(){
+        route23.stop()
         watch191.reset()
         stalled18=0L
         if(isTv){Link.player=null;Now15.label=""} else {Mirror.command=null;if(Mirror.live)Mirror.stop(this)}
@@ -1058,6 +1101,7 @@ class WebTheaterActivity:ComponentActivity(){
         
         if(isTv)Link.player=::remote else Mirror.command=::remote
         super.onResume()
+        route23.start()
         if(!paused)return
         paused=false
         val web=browser?:return

@@ -73,6 +73,7 @@ private val Ink=Color.White
 private val Muted=Color(0xFFCECECE)
 private val Mono=Color.White
 class NocturneActivity:ComponentActivity(){
+ override fun onUserInteraction(){super.onUserInteraction();Continuum23.pulse(this)}
  private var refresh by mutableIntStateOf(0)
  override fun onResume(){super.onResume();refresh++}
  override fun onCreate(state:Bundle?){super.onCreate(state)
@@ -92,8 +93,11 @@ class NocturneActivity:ComponentActivity(){
  var attempt by remember{mutableIntStateOf(0)}
  val ready by produceState<Int>(0,attempt){
     value=0
-    book=withContext(Dispatchers.IO){runCatching{Charts.load(context).also{it.catalog}}.getOrDefault(ChartBook(emptyMap()))}
-    value=withContext(Dispatchers.IO){try{Library(context).all();1}catch(e:Exception){-1}}
+    coroutineScope{
+        val lib=async(Dispatchers.IO){try{Library(context).all();1}catch(e:Exception){-1}}
+        book=withContext(Dispatchers.IO){runCatching{Charts.load(context).also{it.catalog}}.getOrDefault(ChartBook(emptyMap()))}
+        value=lib.await()
+    }
  }
  if(ready!=1){
     Box(Modifier.fillMaxSize().background(Night),contentAlignment=Alignment.Center){
@@ -307,7 +311,7 @@ class NocturneActivity:ComponentActivity(){
     preview="Ищем плеер…"
     val probes=mutableListOf<CheckResult>()
     var count=0
-    WebCatalog.inspect(hero,options.enabled,false){
+    WebCatalog.inspect(hero,options.enabled,false,Routes20.network(context),options.preferred){
         probes.add(it)
         if(it.option!=null){
             count++
@@ -323,7 +327,7 @@ class NocturneActivity:ComponentActivity(){
     if(!eligible)return@LaunchedEffect
     lastProbe=e
     lastResults=emptyMap()
-    WebCatalog.inspect(e,options.enabled,retry>0){result->
+    WebCatalog.inspect(e,options.enabled,retry>0,Routes20.network(context),options.preferred){result->
         checks[result.provider]=result
         lastResults=checks.toMap()
         result.option?.let{opt->
@@ -337,7 +341,7 @@ class NocturneActivity:ComponentActivity(){
     if(!panel||selected!=null)return@LaunchedEffect
     testing=true
     lastResults=emptyMap()
-    try{WebCatalog.inspect(lastProbe,options.enabled,true){result->
+    try{WebCatalog.inspect(lastProbe,options.enabled,true,Routes20.network(context),options.preferred){result->
         lastResults=lastResults+(result.provider to result)
     }}finally{testing=false}
  }
@@ -385,7 +389,8 @@ class NocturneActivity:ComponentActivity(){
  LaunchedEffect(token,sourceRefresh){
     val cached=withContext(Dispatchers.IO){CatalogVault.read(context,"",token.isNotBlank())}
     if(cached.isNotEmpty())homeBatch=SearchBatch((cached+Premiere.archive+curated18).distinctBy{it.id})
-    homeBatch=CinemaCatalog.search(context,"")
+    val live=CinemaCatalog.search(context,"")
+    if(live.entries.isNotEmpty()||cached.isEmpty())homeBatch=live
  }
  LaunchedEffect(selected?.id,sourceRefresh,retry){
     val e=selected?:return@LaunchedEffect
@@ -513,6 +518,9 @@ class NocturneActivity:ComponentActivity(){
  SideEffect{playbackColor=(if(active==null||neon==Color.White)mood.tint else neon).toArgb()}
  MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(primary=accent,secondary=accent,outline=if(active==null)Line else accent.copy(alpha=.52f))){
  val win=window16()
+ val data23=if(collection19.isEmpty())filteredCatalog else choice19
+ val rows23=remember(data23,win.posters){data23.chunked(win.posters)}
+ if(tab==3&&active==null)Warm23(catalogState,data23,win.posters,if(collection19.isNotEmpty())1 else if(shelf==ShelfFilter())4 else 2)
  val navigate:(Int)->Unit={i->
     if(i!=tab)if(Rei.haptics)haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     if(i==tab)scope.launch{when(i){0->homeState.animateScrollToItem(0);1->searchState.animateScrollToItem(0);3->catalogState.animateScrollToItem(0)}}
@@ -795,9 +803,9 @@ class NocturneActivity:ComponentActivity(){
     if(!fetching&&filteredCatalog.isEmpty())TextButton(onClick={page=0;shelf=ShelfFilter()}){Text("Сбросить фильтры")}
  }
  }
- items((if(collection19.isEmpty())filteredCatalog else choice19).chunked(win.posters)){trio->
+ items(rows23,contentType={"posters23"}){trio->
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(11.dp)){
-      for(e in trio)Column(Modifier.weight(1f).clickable{view(e)}.padding(bottom=6.dp)){
+      for(e in trio)Column(Modifier.weight(1f).press23{view(e)}.padding(bottom=6.dp)){
          Box{
             Art(e,Modifier.fillMaxWidth().aspectRatio(.70f).clip(RoundedCornerShape(16.dp)))
             Score19(e,Modifier.align(Alignment.TopStart))
@@ -812,7 +820,7 @@ class NocturneActivity:ComponentActivity(){
  if(collection19.isBlank()&&(more||fetchError))item{OutlinedButton(onClick={if(fetchError)pageRetry++ else page++},enabled=!fetching,modifier=Modifier.fillMaxWidth()){Text(if(fetching)"Загружаем…" else if(fetchError)"Повторить" else "Загрузить ещё")}}
  }
  else->LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
- item{Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={tab=2}){Icon(Icons.Default.ArrowBack,"Моё")};Section("Настройки")};Text("VESPER   /   0.22.2   EPISODE",color=MaterialTheme.colorScheme.primary)}
+ item{Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick={tab=2}){Icon(Icons.Default.ArrowBack,"Моё")};Section("Настройки")};Text("VESPER   /   0.23.0   CONTINUUM",color=MaterialTheme.colorScheme.primary)}
  item{ResetGuide18()}
  item{TrinityPanel(false)}
  item{TunnelPanel()}
@@ -881,7 +889,9 @@ class NocturneActivity:ComponentActivity(){
     if(!wide)Text(e.title.ifBlank{e.original}.take(60),fontSize=14.sp,lineHeight=17.sp,color=Ink,
         fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.padding(10.dp),maxLines=4,overflow=TextOverflow.Ellipsis)
     urls.getOrNull(index)?.let{url->
-        AsyncImage(model=url,contentDescription=e.title,contentScale=ContentScale.Crop,
+        val ctx=LocalContext.current
+        val model=remember(url,wide,ctx){if(wide)url else poster23(ctx,url)}
+        AsyncImage(model=model,contentDescription=e.title,contentScale=ContentScale.Crop,
             modifier=Modifier.fillMaxSize(),onError={if(urls.getOrNull(index)==url)index++})
     }
  }
@@ -927,7 +937,7 @@ class NocturneActivity:ComponentActivity(){
     }
 }
 
-@Composable private fun PosterTile(e:CinemaEntry,onClick:()->Unit){Column(Modifier.width(132.dp).clickable(onClick=onClick)){Art(e,Modifier.fillMaxWidth().height(185.dp).clip(RoundedCornerShape(16.dp)));Spacer(Modifier.height(7.dp));Text(e.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp,fontWeight=FontWeight.Medium);Text(listOf(e.year,if(e.streams.isNotEmpty())"Видеоссылка" else e.kind).filter{it.isNotBlank()}.joinToString(" · "),fontSize=11.sp,color=Ink.copy(alpha=.72f))}}
+@Composable private fun PosterTile(e:CinemaEntry,onClick:()->Unit){Column(Modifier.width(132.dp).press23(onClick)){Art(e,Modifier.fillMaxWidth().height(185.dp).clip(RoundedCornerShape(16.dp)));Spacer(Modifier.height(7.dp));Text(e.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp,fontWeight=FontWeight.Medium);Text(listOf(e.year,if(e.streams.isNotEmpty())"Видеоссылка" else e.kind).filter{it.isNotBlank()}.joinToString(" · "),fontSize=11.sp,color=Ink.copy(alpha=.72f))}}
 @Composable private fun FilmTile(f:Film,onClick:()->Unit){Card(onClick=onClick,modifier=Modifier.width(if(window16().tablet)(window16().space/3-7).coerceIn(212,348).dp else 180.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(9.dp)){Art(f.entry(),Modifier.fillMaxWidth().aspectRatio(1.78f).clip(RoundedCornerShape(10.dp)),true);Spacer(Modifier.height(6.dp));Text(f.title,maxLines=2);if(f.duration>0)LinearProgressIndicator(progress={(f.position.toFloat()/f.duration.toFloat()).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth());Text("С "+displayTime(f.position),fontSize=12.sp,color=Ink.copy(alpha=.72f))}}}
 @Composable private fun ResultTile(e:CinemaEntry,onClick:()->Unit){
  Row(Modifier.fillMaxWidth().clickable(onClick=onClick).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -943,7 +953,9 @@ class NocturneActivity:ComponentActivity(){
 
 @Composable private fun Rail(title:String,entries:List<CinemaEntry>,select:(CinemaEntry)->Unit){
     Section(title,Modifier.padding(horizontal=20.dp))
-    LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+    val rowState=rememberLazyListState()
+    Warm23(rowState,entries)
+    LazyRow(state=rowState,contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
         items(entries){e->PosterTile(e){select(e)}}
     }
 }
@@ -963,7 +975,9 @@ internal fun streamName(url:String):String{
 
 @Composable private fun WideRail(title:String,entries:List<CinemaEntry>,select:(CinemaEntry)->Unit){
     Section(title,Modifier.padding(horizontal=20.dp))
-    LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)){
+    val rowState=rememberLazyListState()
+    Warm23(rowState,entries)
+    LazyRow(state=rowState,contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)){
         items(entries,key={it.id}){e->
             Column(Modifier.width(228.dp).clickable{select(e)}){
                 Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clip(RoundedCornerShape(18.dp))){

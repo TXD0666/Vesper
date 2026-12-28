@@ -68,14 +68,14 @@ private fun logoMask():IntArray{
     val cold=remember{Rei.init(c);!Rei.started}
     val original=remember{token}
     var visible by remember(token){mutableStateOf(if(token==original)cold else true)}
-    val canAnimate=Rei.enabled&&LocalOptics.current.effects&&motionAllowed(c)
-    SideEffect{Rei.started=true}
+    val canAnimate=!Continuum23.reduced&&Rei.enabled&&LocalOptics.current.effects&&motionAllowed(c)
+    SideEffect{Rei.started=true;if(!canAnimate)visible=false}
     Box(Modifier.fillMaxSize()){
         body()
         if(visible&&canAnimate){
             val progress=remember(token){Animatable(0f)}
             LaunchedEffect(token){
-                progress.animateTo(1f,tween(1490,easing=LinearEasing))
+                progress.animateTo(1f,tween(if(token==original)780 else 1490,easing=LinearEasing))
                 visible=false
             }
             val mask=remember{logoMask()}
@@ -123,7 +123,7 @@ private fun logoMask():IntArray{
 
 // Bound work to a small, CPU-readable thumbnail. Coil owns the input bitmap.
 internal fun Modifier.reiPoster(id:String,source:Bitmap?):Modifier=composed {
-    val allowed=Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current)
+    val allowed=!Continuum23.reduced&&Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current)
     if(!allowed||source==null||source.isRecycled)return@composed this
     val first=remember(id){Rei.claim(id)}
     var running by remember(id){mutableStateOf(first)}
@@ -176,7 +176,7 @@ internal fun Modifier.reiPoster(id:String,source:Bitmap?):Modifier=composed {
 @Composable internal fun ReiHeart(saved:Boolean){
     val initial=remember{mutableStateOf(saved)}
     val bump=remember{Animatable(1f)}
-    val motion=Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current)
+    val motion=!Continuum23.reduced&&Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current)
     LaunchedEffect(saved){
         if(initial.value!=saved&&motion){
             initial.value=saved

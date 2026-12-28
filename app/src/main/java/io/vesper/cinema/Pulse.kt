@@ -73,6 +73,10 @@ internal object Pulse {
         }
     }
     @Synchronized fun cost(p:WebProvider)=timing[p]?:2000L
+    fun diagnostics23(c:Context):String{
+        val ms=history23.latency(Routes20.network(c),probeClock23())
+        return if(ms==null)"NEXUS · ещё нет замеров" else "NEXUS · отклик источников ≈ $ms мс"
+    }
     fun github():String{
         val conn=URL("https://api.github.com/").openConnection() as HttpURLConnection
         return try{

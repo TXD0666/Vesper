@@ -29,7 +29,7 @@ import android.util.Base64
 import javax.crypto.spec.GCMParameterSpec
 
 
-internal data class Release(val version:String,val code:Int,val asset:Long,val summary:String,val digest:String,val bytes:Long=0)
+internal data class Release(val version:String,val code:Int,val asset:Long,val summary:String,val digest:String,val bytes:Long=0,val name:String="")
 internal fun parseReleases(data:JSONArray,tv:Boolean,code:Int,experimental:Boolean=false):Release?{
     val re=Regex(if(tv)"VESPER-TV-([0-9.]+)-([0-9]+)[.]apk" else "VESPER-([0-9.]+)-([0-9]+)[.]apk")
     return buildList{
@@ -43,7 +43,7 @@ internal fun parseReleases(data:JSONArray,tv:Boolean,code:Int,experimental:Boole
                 val next=match.groupValues[2].toIntOrNull()?:continue
                 val hash=a.optString("digest").removePrefix("sha256:")
                 if(next>code&&a.optLong("id")>0&&hash.matches(Regex("[a-f0-9]{64}")))
-                    add(Release(match.groupValues[1],next,a.getLong("id"),r.optString("body").take(700),hash,a.optLong("size")))
+                    add(Release(match.groupValues[1],next,a.getLong("id"),r.optString("body"),hash,a.optLong("size"),r.optString("name")))
             }
         }
     }.maxByOrNull{it.code}
@@ -56,6 +56,8 @@ internal object Core{
     var status by mutableStateOf("")
     var pending by mutableStateOf("")
     var busy by mutableStateOf(false)
+    var transfer by mutableStateOf<Transfer23?>(null)
+        private set
     private fun prefs(c:Context)=c.getSharedPreferences("core13",0)
     private fun key():Key{
         val alias="core13"
@@ -183,7 +185,10 @@ internal object Core{
                     416->{partial?.discard();error("Файл изменился. Повтори загрузку")}
                     200,206->return conn.inputStream.use{stream->
                         if(partial!=null){
-                            partial.append(stream,conn.responseCode,conn.getHeaderField("Content-Range"),conn.contentLengthLong)
+                            val meter=TransferMeter23(android.os.SystemClock.elapsedRealtime(),if(conn.responseCode==206)partial.offset else 0L)
+                            partial.append(stream,conn.responseCode,conn.getHeaderField("Content-Range"),conn.contentLengthLong){done,total->
+                                if(target==null)meter.sample(done,total,android.os.SystemClock.elapsedRealtime())?.let{transfer=it}
+                            }
                             null
                         }else if(r!=null){if(target!=null)copyTv(c,stream,target,r)else receive(c,stream,conn.contentLength,r);null}
                         else {
@@ -216,10 +221,10 @@ internal object Core{
         try{
             val found=withContext(Dispatchers.IO){request(c,download)}
             if(download==null)p.edit().putLong("last",System.currentTimeMillis()).apply()
-            offer=found?.takeUnless{auto&&it.code==p.getInt("skip",-1)}
+            if(download==null)offer=found?.takeUnless{auto&&it.code==p.getInt("skip",-1)}
             status=when{pending!=""->"Файл проверен";found==null->"Установлена последняя версия";else->"Доступна версия "+found.version}
         }catch(e:Exception){status=if(e is IllegalStateException||e is IllegalArgumentException)e.message.orEmpty().take(180) else if(e is java.io.IOException)netReason(e) else "Проверь ключ и формат релиза"}
-        finally{busy=false}
+        finally{transfer=null;busy=false}
     }
     fun later(c:Context,skip:Boolean){
         if(skip)offer?.let{prefs(c).edit().putInt("skip",it.code).apply()}
@@ -247,7 +252,7 @@ internal object Core{
             val uri=androidx.core.content.FileProvider.getUriForFile(c,c.packageName+".updates",apk)
             c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }catch(e:Exception){status=e.message.orEmpty().take(150).ifEmpty{"Не удалось начать установку"}}
-        finally{busy=false}
+        finally{transfer=null;busy=false}
     }
 }
 @Composable internal fun CorePrompt(){
@@ -257,11 +262,9 @@ internal object Core{
     val r=Core.offer
     val ready=Core.pending
     if(ready.isNotBlank()||r!=null){
-        val close={Core.later(c,false)}
-        AlertDialog(onDismissRequest=close,title={Text("VESPER   /   "+ready.ifBlank{r?.version.orEmpty()})},
-            text={Column(Modifier.verticalScroll(rememberScrollState())){Text(if(ready!="")"Подпись и версия проверены. Установку подтвердит Android." else listOf(if((r?.bytes?:0)>0)"%.1f МБ".format(r!!.bytes/1048576.0)else "",r?.summary.orEmpty()).joinToString("\n"));Text(Core.status,fontSize=13.sp)}},
-            confirmButton={Button(enabled=!Core.busy,onClick={scope.launch{if(ready!="")Core.install(c)else Core.check(c,download=r)}}){Text(if(ready!="")"Установить" else "Загрузить")}},
-            dismissButton={Row{if(ready=="")TextButton(onClick={Core.later(c,true)}){Text("Пропустить")};TextButton(onClick=close){Text("Позже")}}})
+        UpdateWindow23(r,ready,Core.status,Core.busy,Core.transfer,c.isTv,
+            {Core.later(c,false)},{Core.later(c,true)}){
+            scope.launch{if(ready.isNotBlank())Core.install(c)else if(r!=null)Core.check(c,download=r)}
+        }
     }
 }
-

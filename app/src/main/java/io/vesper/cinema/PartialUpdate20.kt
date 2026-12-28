@@ -22,7 +22,7 @@ internal class PartialUpdate20(dir:File,private val release:Release){
     val offset get()=file.length()
     val complete get()=offset==release.bytes
     fun discard(){file.delete()}
-    fun append(input:InputStream,code:Int,range:String?,length:Long){
+    fun append(input:InputStream,code:Int,range:String?,length:Long,progress:((Long,Long)->Unit)?=null){
         val start=if(code==200)0L else offset
         val expected=release.bytes-start
         if(code!=200){
@@ -40,6 +40,7 @@ internal class PartialUpdate20(dir:File,private val release:Release){
                 if(n<=0)throw EOFException("Загрузка прервалась")
                 out.write(buf,0,n)
                 remaining-=n
+                progress?.invoke(release.bytes-remaining,release.bytes)
             }
             out.fd.sync()
         }

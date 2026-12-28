@@ -73,7 +73,11 @@ internal object Charts{
     }
     private fun file(ctx:Context,c:Chart)=File(ctx.filesDir,"chart12-"+c.key)
     private fun valid(c:Chart,rows:List<ChartRow>)=rows.size==c.limit&&rows.withIndex().all{it.index+1==it.value.number}
-    fun load(ctx:Context):ChartBook{
+    private var warm23:java.lang.ref.SoftReference<ChartBook>?=null
+    private var signature23=""
+    @Synchronized fun load(ctx:Context):ChartBook{
+        val signature=ctx.filesDir.path+Chart.entries.joinToString{file(ctx,it).lastModified().toString()}
+        if(signature==signature23)warm23?.get()?.let{return it}
         loadNames(ctx)
         Russian191.load(ctx)
         val bundled=JSONObject(ctx.assets.open("charts.json").bufferedReader().use{it.readText()})
@@ -83,7 +87,7 @@ internal object Charts{
             val disk=if(f.isFile)runCatching{decode(c,JSONArray(f.readText())).takeIf{valid(c,it)}}.getOrNull()else null
             if(disk!=null){stamps[c]=f.lastModified();disk}else decode(c,bundled.getJSONArray(c.key))
         }
-        return ChartBook(lists,stamps)
+        return ChartBook(lists,stamps).also{signature23=signature;warm23=java.lang.ref.SoftReference(it)}
     }
     suspend fun refresh(ctx:Context,c:Chart,book:ChartBook):ChartBook=withContext(Dispatchers.IO){
         val a=JSONArray()

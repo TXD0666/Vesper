@@ -41,8 +41,8 @@ internal fun DrawScope.signature19(hole:ImageBitmap,path:Path,pen:android.graphi
         }
         pen.color=champagne19.copy(alpha=(2f*reveal-1f).coerceIn(0f,1f)).toArgb()
         drawIntoCanvas{canvas->
-            val title="EPISODE"
-            for(i in title.indices)canvas.nativeCanvas.drawText(title,i,i+1,36f+101f*i,187f,pen)
+            val title="CONTINUUM"
+            for(i in title.indices)canvas.nativeCanvas.drawText(title,i,i+1,36f+76f*i,187f,pen)
         }
     }
 }
@@ -51,11 +51,21 @@ internal fun DrawScope.signature19(hole:ImageBitmap,path:Path,pen:android.graphi
     val orbit=ImageBitmap.imageResource(R.drawable.orbit19)
     val pen=remember{editionPen19()}
     val path=remember{venusPath()}
-    val phase=if(Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current))
-        rememberInfiniteTransition(label="venus").animateFloat(0f,6.283185f,infiniteRepeatable(tween(37000,easing=LinearEasing)),label="orbit") else null
+    var phase by remember{mutableFloatStateOf(0f)}
+    val animate=Continuum23.moving&&!Continuum23.reduced&&Rei.enabled&&LocalOptics.current.effects&&motionAllowed(LocalContext.current)
+    LaunchedEffect(animate){
+        if(animate){
+            var last=withFrameNanos{it}
+            while(true){
+                val now=withFrameNanos{it}
+                phase=(phase+6.283185f*(now-last).coerceIn(0L,64000000L)/37000000000f)%6.283185f
+                last=now
+            }
+        }
+    }
     Canvas(modifier.aspectRatio(3.83f)){
         val s=size.width/1010
-        scale(s,s,Offset.Zero){signature19(orbit,path,pen,c,phase?.value?:0f)}
+        scale(s,s,Offset.Zero){signature19(orbit,path,pen,c,phase)}
     }
 }
 internal val motifs15=listOf("VENUS","NOCTURNE","SINGULARITY","AFTER HOURS","ORACLE","PURGATORY","GENESIS","VESPER")

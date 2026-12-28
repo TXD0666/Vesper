@@ -62,6 +62,24 @@ internal fun Activity.switchTrinity(mode:String){
         action("Перенос из VESPER TV   "+if(transfer)"−" else "+"){transfer=!transfer}
         if(transfer)Text("1. Оставь старый VESPER TV на телевизоре. Подключи оба устройства к одной домашней сети. Открой LINK на старом ТВ и отсканируй личный QR телефоном.\n\n2. На телефоне открой Настройки → CONNECT / LINK → Синхронизировать. Дождись подтверждения.\n\n3. Открой LINK уже в новом VESPER на ТВ, отсканируй новый личный QR и повтори синхронизацию. Проверь список и прогресс до удаления старого приложения.\n\nLINK объединяет «Хочу посмотреть» и недавний прогресс веб-фильмов. Настройки, ключи и локальные файлы остаются на старом устройстве.",color=Color.LightGray,fontSize=14.sp,lineHeight=20.sp)
         Text("DIRECTOR’S CUT",fontWeight=FontWeight.SemiBold,letterSpacing=2.sp,fontSize=14.sp)
+        var smooth by remember{mutableStateOf(settings.getBoolean("smooth23",true))}
+        var metrics by remember{mutableStateOf(false)}
+        action("CONTINUUM   ·   "+if(smooth)"Адаптивно" else "Системный режим"){
+            smooth=!smooth
+            settings.edit().putBoolean("smooth23",smooth).apply()
+            Continuum23.settings()
+        }
+        action("Диагностика плавности  "+if(metrics)"−" else "+"){metrics=!metrics}
+        if(metrics){
+            val stats by produceState("",c){
+                while(true){
+                    value=Continuum23.stats(c)+"\n"+Pulse.diagnostics23(c)
+                    kotlinx.coroutines.delay(750)
+                }
+            }
+            Text(stats,color=Color.White,fontSize=14.sp,lineHeight=20.sp)
+            Text("FPS и время отрисовки — оценка по последнему движению интерфейса. Частоту экрана выбирает Android.",fontSize=13.sp,color=Color.LightGray)
+        }
         action("REI Minimal   ·   "+if(Rei.enabled)"Вкл" else "Выкл"){
             Rei.enabled=!Rei.enabled;settings.edit().putBoolean("rei",Rei.enabled).apply()
         }

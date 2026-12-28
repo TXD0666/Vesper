@@ -67,7 +67,7 @@ internal object WebCatalog {
         return orderWeb(available.filter{it.provider in opts.enabled&&now-it.timestamp in 0..180000}
             .mapNotNull{it.option},opts.voice,opts.preferred)
     }
-    private val slots=kotlinx.coroutines.sync.Semaphore(7)
+    private val slots=kotlinx.coroutines.sync.Semaphore(5)
     private val spaces=Regex("""\s+""")
     private val tags=Regex("""<[^>]{0,1024}>""")
     private fun plain(str:String)=str.replace(tags," ").replace("&quot;","\"").replace("&#039;","'")
@@ -211,10 +211,19 @@ internal object WebCatalog {
         return rows
     }
     suspend fun inspect(e:CinemaEntry,enabled:List<WebProvider>,fresh:Boolean,
-                        report:(CheckResult)->Unit)=coroutineScope{
+                        net:String="offline",preferred:String="",report:(CheckResult)->Unit)=coroutineScope{
         val localized=Atlas.localized(e)
-        val rows=enabled.distinct().sortedByDescending{it.eclipse}.associateWith{p->
-            async{slots.withPermit{find(p,localized,fresh)}}
+        val now=probeClock23()
+        val order=enabled.distinct().sortedWith(compareByDescending<WebProvider>{it.key==preferred}
+            .thenByDescending{Routes20.rank(net,it.domain,now)}.thenByDescending{it.eclipse}
+            .thenBy{history23.cost(net,it,now)})
+        val cold=if(fresh)emptySet() else order.filter{p->p.key!=preferred&&
+            (history23.paused(net,p,now)||Routes20.rank(net,p.domain,now)<=-3)}.toSet()
+        val rows=order.associateWith{p->
+            async{
+                if(p in cold&&cold.size<order.size)CheckResult(p,"Пауза после ошибок · обнови вручную")
+                else slots.withPermit{find(p,localized,fresh)}
+            }
         }
         // Both bilingual directories run independently. A failed provider never blocks a known RU title.
         rows.forEach{(provider,job)->launch{
@@ -225,11 +234,13 @@ internal object WebCatalog {
                     it.await().option?.takeIf{opt->opt.hit.name.russian()&&cleanTitle(opt.original) in aliases(localized)}
                 }
                 if(translated!=null){
-                    val retry=find(provider,localized.copy(title=translated.hit.name,original=e.original.ifBlank{e.title}),fresh)
+                    val retry=slots.withPermit{find(provider,localized.copy(title=translated.hit.name,original=e.original.ifBlank{e.title}),fresh)}
                     row=retry.copy(elapsed=retry.elapsed+row.elapsed)
                 }
             }
             ensureActive()
+            if(!row.status.startsWith("Пауза")&&System.currentTimeMillis()-row.timestamp<3000)
+                history23.record(net,row,probeClock23())
             record(e,row)
             report(row)
         }}
